@@ -1,0 +1,43 @@
+{
+  "created": "2026-01-01T00:00:00.000Z",
+  "count": 3,
+  "offset": 0,
+  "recordings": [
+    {
+      "id": "rec-studio",
+      "score": 100,
+      "title": "Mr. Brightside",
+      "length": 222200,
+      "video": false,
+      "artist-credit": [{ "name": "The Killers", "joinphrase": "", "artist": { "id": "a1", "name": "The Killers" } }],
+      "first-release-date": "2003-09-29",
+      "releases": [
+        { "id": "r2", "title": "Mr. Brightside", "status": "Official", "date": "2003-09-29", "release-group": { "primary-type": "Single", "secondary-types": [] } },
+        { "id": "r1", "title": "Hot Fuss", "status": "Official", "date": "2004-06-07", "release-group": { "primary-type": "Album", "secondary-types": [] } }
+      ],
+      "isrcs": ["GBFFP0300052"]
+    },
+    {
+      "id": "rec-live",
+      "score": 98,
+      "title": "Mr. Brightside",
+      "length": 236000,
+      "video": false,
+      "disambiguation": "live, 2009-07-04: Royal Albert Hall, London",
+      "artist-credit": [{ "name": "The Killers", "joinphrase": "" }],
+      "first-release-date": "2009-11-10",
+      "releases": [
+        { "id": "r3", "title": "Live From the Royal Albert Hall", "status": "Official", "date": "2009-11-10", "release-group": { "primary-type": "Album", "secondary-types": ["Live"] } }
+      ]
+    },
+    {
+      "id": "rec-remix",
+      "score": 90,
+      "title": "Mr. Brightside (Jacques Lu Cont's Thin White Duke mix)",
+      "length": 529000,
+      "video": null,
+      "artist-credit": [{ "name": "The Killers", "joinphrase": "" }],
+      "releases": []
+    }
+  ]
+}

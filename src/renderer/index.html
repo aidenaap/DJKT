@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Local Playlist Matcher</title>
+    <link rel="stylesheet" href="./styles/app.css" />
+  </head>
+  <body class="bg-paper text-ink">
+    <a href="#main" class="skip-link">Skip to content</a>
+    <div class="flex h-screen">
+      <nav aria-label="Primary" class="flex w-60 shrink-0 flex-col gap-8 border-r border-ink/15 px-6 py-8">
+        <p class="font-condensed text-xl font-bold">Local Playlist Matcher</p>
+        <ul class="flex flex-col gap-4">
+          <li><a class="nav-link" href="#/projects">Projects</a></li>
+          <li><a class="nav-link" href="#/settings">Settings</a></li>
+        </ul>
+      </nav>
+      <main id="main" tabindex="-1" class="scrollbar-slim flex-1 overflow-y-auto px-12 py-10"></main>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

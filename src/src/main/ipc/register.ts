@@ -1,0 +1,72 @@
+import { BrowserWindow, dialog, ipcMain, nativeTheme, type IpcMainInvokeEvent, type OpenDialogOptions } from 'electron';
+import { z } from 'zod';
+import { IPC } from '../../shared/constants/ipc-channels';
+import {
+  importCommitSchema,
+  importFileSchema,
+  projectIdSchema,
+  projectNameSchema,
+  settingsPatchSchema,
+} from '../../shared/validation/schemas';
+import { parsePlaylistFile, previewPlaylistFile } from '../../core/playlist/import-file';
+import { ImportError } from '../../core/playlist/types';
+import type { createProjectsRepository } from '../../core/storage/repositories/projects';
+import type { createSettingsRepository } from '../../core/storage/repositories/settings';
+import type { createTracksRepository } from '../../core/storage/repositories/tracks';
+import { isTrustedUrl } from '../security/harden';
+
+interface Deps {
+  projects: ReturnType<typeof createProjectsRepository>;
+  settings: ReturnType<typeof createSettingsRepository>;
+  tracks: ReturnType<typeof createTracksRepository>;
+}
+
+/** Registers a handler that rejects untrusted senders and invalid input before running. */
+function handle<S extends z.ZodType, R>(
+  channel: string,
+  schema: S,
+  fn: (input: z.infer<S>, event: IpcMainInvokeEvent) => R,
+): void {
+  ipcMain.handle(channel, async (event, raw: unknown) => {
+    if (!event.senderFrame || !isTrustedUrl(event.senderFrame.url)) throw new Error('Untrusted IPC sender.');
+    try {
+      return await fn(schema.parse(raw), event);
+    } catch (error) {
+      // Send the renderer a readable message instead of a serialized issue list.
+      if (error instanceof z.ZodError) throw new Error(error.issues[0]?.message ?? 'Invalid input.');
+      throw error;
+    }
+  });
+}
+
+export function registerIpcHandlers({ projects, settings, tracks }: Deps): void {
+  const none = z.undefined(); // channels that take no input
+
+  handle(IPC.projectsList, none, () => projects.list());
+  handle(IPC.projectsGet, projectIdSchema, (id) => projects.get(id));
+  handle(IPC.projectsCreate, projectNameSchema, (name) => projects.create(name));
+  handle(IPC.projectsDelete, projectIdSchema, (id) => projects.delete(id));
+
+  handle(IPC.tracksList, projectIdSchema, (projectId) => tracks.listByProject(projectId));
+  handle(IPC.importPreview, importFileSchema, (file) => previewPlaylistFile(file));
+  handle(IPC.importCommit, importCommitSchema, ({ projectId, file, playlistIndex, mapping }) => {
+    const { sourceType, playlists } = parsePlaylistFile(file, mapping);
+    const playlist = playlists[playlistIndex];
+    if (!playlist) throw new ImportError('That playlist is no longer in the file. Choose the file again.');
+    return tracks.replaceForProject(projectId, sourceType, playlist.tracks);
+  });
+
+  handle(IPC.settingsGet, none, () => settings.get());
+  handle(IPC.settingsUpdate, settingsPatchSchema, (patch) => {
+    const next = settings.update(patch);
+    nativeTheme.themeSource = next.theme;
+    return next;
+  });
+
+  handle(IPC.dialogChooseFolder, none, async (_input, event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const options: OpenDialogOptions = { title: 'Choose library folder', properties: ['openDirectory', 'createDirectory'] };
+    const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+    return result.canceled ? null : (result.filePaths[0] ?? null);
+  });
+}

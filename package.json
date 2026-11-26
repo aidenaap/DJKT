@@ -1,0 +1,33 @@
+{
+  "name": "local-playlist-matcher",
+  "productName": "Local Playlist Matcher",
+  "version": "0.1.0",
+  "description": "Local-first playlist matching and music library organizer for Windows.",
+  "private": true,
+  "main": "out/main/app.js",
+  "scripts": {
+    "predev": "node scripts/ensure-electron.cjs",
+    "dev": "electron-vite dev",
+    "build": "npm run typecheck && electron-vite build",
+    "preview": "electron-vite preview",
+    "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit",
+    "test": "vitest run",
+    "predist:win": "node scripts/ensure-electron.cjs",
+    "dist:win": "npm run build && electron-builder --win --x64"
+  },
+  "dependencies": {
+    "zod": "^4.3.5"
+  },
+  "devDependencies": {
+    "@fontsource-variable/archivo": "^5.3.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^24.19.4",
+    "electron": "45.5.0",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,197 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/archivo/standard.css';
+
+@theme {
+  --color-paper: #efe8dd;
+  --color-paper-deep: #e4dacb;
+  --color-ink: #303841;
+  --color-ink-soft: #4d5661;
+  --color-court: #76abae;
+  --color-signal: #ff5722;
+  --font-sans: 'Archivo Variable', system-ui, sans-serif;
+}
+
+/* Dark theme swaps the paper/ink roles. Follows the OS or the in-app theme setting (nativeTheme). */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-paper: #1f252b;
+    --color-paper-deep: #303841;
+    --color-ink: #efe8dd;
+    --color-ink-soft: #c9c1b5;
+  }
+}
+
+@layer base {
+  html {
+    font-size: 100%;
+  }
+  body {
+    font-size: 1.125rem;
+    line-height: 1.6;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-signal);
+    outline-offset: 3px;
+  }
+  h1 {
+    font-stretch: 62%;
+    font-weight: 800;
+    line-height: 0.92;
+    font-size: 3.75rem;
+  }
+  h2 {
+    font-stretch: 78%;
+    font-weight: 700;
+    font-size: 1.5rem;
+  }
+}
+
+@utility font-condensed {
+  font-stretch: 78%;
+}
+
+@utility scrollbar-slim {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-ink-soft) transparent;
+}
+
+@layer components {
+  .skip-link {
+    @apply sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-10 focus:bg-paper focus:p-2;
+  }
+
+  .btn {
+    --btn-edge: var(--color-ink);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 48px;
+    padding: 0 1.25rem;
+    border: 1px solid var(--btn-edge);
+    border-radius: 8px;
+    box-shadow: 3px 3px 0 var(--btn-edge);
+    font-size: 19px;
+    font-weight: 700;
+    color: #303841;
+    transition:
+      transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
+      box-shadow 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
+      background-color 250ms;
+  }
+  .btn:hover {
+    transform: translate(-1px, -1px);
+    box-shadow: 4px 4px 0 var(--btn-edge);
+  }
+  .btn:active {
+    transform: translate(3px, 3px) scale(0.98);
+    box-shadow: 0 0 0 var(--btn-edge);
+    transition-duration: 90ms;
+  }
+  .btn:focus-visible {
+    box-shadow: 5px 5px 0 var(--btn-edge);
+  }
+  .btn:disabled {
+    opacity: 0.6;
+    pointer-events: none;
+  }
+  .btn-primary {
+    background: var(--color-signal);
+  }
+  .btn-secondary {
+    background: var(--color-court);
+  }
+  .btn-secondary:hover {
+    background: var(--color-signal);
+  }
+  .btn-sm {
+    min-height: 40px;
+    padding: 0 0.875rem;
+    font-size: 1rem;
+  }
+
+  .nav-link {
+    position: relative;
+    font-stretch: 78%;
+    font-weight: 600;
+    font-size: 1.25rem;
+  }
+  .nav-link::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -4px;
+    height: 3px;
+    background: var(--color-signal);
+    transform: scaleX(0);
+    transform-origin: right;
+    transition: transform 300ms;
+  }
+  .nav-link:hover::after,
+  .nav-link:focus-visible::after,
+  .nav-link[aria-current='page']::after {
+    transform: scaleX(1);
+    transform-origin: left;
+  }
+
+  .text-link {
+    text-decoration: underline 2px var(--color-court);
+    text-underline-offset: 0.2em;
+  }
+  .text-link:hover {
+    text-decoration-color: var(--color-signal);
+  }
+
+  /* Dashed edge while idle; solid on paper-deep while a file is dragged over, so state is not color-only. */
+  .drop-zone {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+    max-width: 56rem;
+    padding: 2rem;
+    border: 2px dashed var(--color-ink);
+    border-radius: 8px;
+  }
+  .drop-zone[data-active='true'] {
+    border-style: solid;
+    background: var(--color-paper-deep);
+  }
+
+  .sort-button {
+    font: inherit;
+    text-align: left;
+  }
+  th[aria-sort] .sort-button::after {
+    content: ' ▲';
+  }
+  th[aria-sort='descending'] .sort-button::after {
+    content: ' ▼';
+  }
+
+  .field-input {
+    min-height: 48px;
+    padding: 0 0.75rem;
+    border: 2px solid var(--color-ink);
+    border-radius: 6px;
+    background: transparent;
+  }
+  .field-input[aria-invalid='true'] {
+    border-style: dashed;
+  }
+  .field-error {
+    font-weight: 600;
+    color: var(--color-ink);
+  }
+  .field-error:not(:empty)::before {
+    content: 'Error: ';
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
+}

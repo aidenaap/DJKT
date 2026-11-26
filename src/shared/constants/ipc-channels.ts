@@ -1,0 +1,21 @@
+export const IPC = {
+  projectsList: 'projects:list',
+  projectsGet: 'projects:get',
+  projectsCreate: 'projects:create',
+  projectsDelete: 'projects:delete',
+  tracksList: 'tracks:list',
+  importPreview: 'import:preview',
+  importCommit: 'import:commit',
+  matchStart: 'match:start',
+  matchCancel: 'match:cancel',
+  matchCurrent: 'match:current',
+  matchCandidates: 'match:candidates',
+  matchSelect: 'match:select',
+  matchMarkUnavailable: 'match:mark-unavailable',
+  matchReset: 'match:reset',
+  /** Main → renderer event. */
+  matchProgress: 'match:progress',
+  settingsGet: 'settings:get',
+  settingsUpdate: 'settings:update',
+  dialogChooseFolder: 'dialog:choose-folder',
+} as const;

@@ -1,0 +1,111 @@
+import type { Settings } from '../../shared/validation/schemas';
+import { el, errorMessage } from '../components/dom';
+
+type NumberKey = 'searchTimeoutSeconds' | 'highConfidenceThreshold' | 'reviewThreshold';
+
+function numberField(key: NumberKey, label: string, hint: string, value: number, min: number, max: number) {
+  const input = el('input', {
+    id: key,
+    name: key,
+    type: 'number',
+    min: String(min),
+    max: String(max),
+    step: '1',
+    value: String(value),
+    class: 'field-input w-32 tabular-nums',
+    'aria-describedby': `${key}-hint ${key}-error`,
+  });
+  const error = el('p', { id: `${key}-error`, class: 'field-error' });
+  const wrapper = el(
+    'div',
+    { class: 'flex flex-col gap-1' },
+    el('label', { for: key, class: 'font-condensed font-semibold' }, label),
+    el('p', { id: `${key}-hint`, class: 'text-base text-ink-soft' }, hint),
+    input,
+    error,
+  );
+  return { wrapper, input, error };
+}
+
+export async function renderSettings(root: HTMLElement): Promise<void> {
+  let settings: Settings = await window.api.settings.get();
+  const status = el('p', { role: 'status', 'aria-live': 'polite', class: 'text-ink-soft' });
+
+  const themeOptions = (['system', 'light', 'dark'] as const).map((value) => {
+    const radio = el('input', { type: 'radio', name: 'theme', id: `theme-${value}`, value });
+    radio.checked = settings.theme === value;
+    const text = { system: 'Match Windows', light: 'Light', dark: 'Dark' }[value];
+    return el('div', { class: 'flex items-center gap-2' }, radio, el('label', { for: `theme-${value}` }, text));
+  });
+
+  const folderText = el('p', { id: 'library-folder', class: 'break-all tabular-nums' });
+  const showFolder = () => (folderText.textContent = settings.libraryFolder ?? 'No folder chosen yet.');
+  showFolder();
+  const chooseFolder = el('button', { type: 'button', class: 'btn btn-secondary btn-sm', 'aria-describedby': 'library-folder' }, 'Choose folder');
+  chooseFolder.addEventListener('click', async () => {
+    const folder = await window.api.dialog.chooseFolder();
+    if (folder === null) return;
+    settings = await window.api.settings.update({ libraryFolder: folder });
+    showFolder();
+    status.textContent = 'Library folder saved.';
+  });
+
+  const fields = {
+    searchTimeoutSeconds: numberField('searchTimeoutSeconds', 'Search timeout (seconds)', 'How long to wait for a source before moving on. 5 to 120.', settings.searchTimeoutSeconds, 5, 120),
+    highConfidenceThreshold: numberField('highConfidenceThreshold', 'High-confidence score', 'Matches at or above this score are marked high confidence.', settings.highConfidenceThreshold, 1, 100),
+    reviewThreshold: numberField('reviewThreshold', 'Review score', 'Matches at or above this score, but below high confidence, need review.', settings.reviewThreshold, 0, 99),
+  };
+
+  const form = el(
+    'form',
+    { class: 'flex max-w-[68ch] flex-col gap-10', novalidate: '' },
+    el('fieldset', { class: 'flex flex-col gap-3' }, el('legend', { class: 'mb-2 text-2xl font-bold font-condensed' }, 'Theme'), ...themeOptions),
+    el(
+      'section',
+      { 'aria-labelledby': 'library-heading', class: 'flex flex-col gap-3' },
+      el('h2', { id: 'library-heading' }, 'Library folder'),
+      el('p', { class: 'text-base text-ink-soft' }, 'Where organized audio files will be saved.'),
+      folderText,
+      el('div', {}, chooseFolder),
+    ),
+    el(
+      'fieldset',
+      { class: 'flex flex-col gap-6' },
+      el('legend', { class: 'mb-2 text-2xl font-bold font-condensed' }, 'Matching'),
+      ...Object.values(fields).map((f) => f.wrapper),
+    ),
+    el('div', {}, el('button', { type: 'submit', class: 'btn btn-primary' }, 'Save settings')),
+  );
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    for (const f of Object.values(fields)) {
+      f.input.removeAttribute('aria-invalid');
+      f.error.textContent = '';
+    }
+    const theme = (form.querySelector<HTMLInputElement>('input[name="theme"]:checked')?.value ?? 'system') as Settings['theme'];
+    const patch = {
+      theme,
+      searchTimeoutSeconds: fields.searchTimeoutSeconds.input.valueAsNumber,
+      highConfidenceThreshold: fields.highConfidenceThreshold.input.valueAsNumber,
+      reviewThreshold: fields.reviewThreshold.input.valueAsNumber,
+    };
+    try {
+      settings = await window.api.settings.update(patch);
+      status.textContent = 'Settings saved.';
+    } catch (e) {
+      const message = errorMessage(e);
+      // Main reports the first failing field; flag it if we can tell which one.
+      const key = (message.includes('Review threshold') ? 'reviewThreshold' : undefined) as NumberKey | undefined;
+      const target = key ? fields[key] : Object.values(fields).find((f) => !f.input.checkValidity() || Number.isNaN(f.input.valueAsNumber));
+      if (target) {
+        target.input.setAttribute('aria-invalid', 'true');
+        target.error.textContent = message;
+        target.input.focus();
+      }
+      status.textContent = `Settings not saved. ${message}`;
+    }
+  });
+
+  root.replaceChildren(el('div', { class: 'flex flex-col gap-10' }, el('h1', {}, 'Settings'), form, status));
+}

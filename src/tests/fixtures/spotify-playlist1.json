@@ -1,0 +1,24 @@
+{
+  "playlists": [
+    {
+      "name": "Warm-up",
+      "lastModifiedDate": "2026-10-02",
+      "items": [
+        { "track": { "trackName": "Song Title (Remastered 2011)", "artistName": "First Artist", "albumName": "Old Album", "trackUri": "spotify:track:aaa" }, "episode": null, "localTrack": null, "audiobook": null, "addedDate": "2026-01-01" },
+        { "track": null, "episode": { "episodeName": "A Podcast", "showName": "Show", "episodeUri": "spotify:episode:bbb" }, "localTrack": null, "audiobook": null, "addedDate": "2026-01-02" },
+        { "track": { "trackName": "Canción - Live", "artistName": "Segundo Artista", "albumName": "En Vivo", "trackUri": "spotify:track:ccc" }, "episode": null, "localTrack": null, "audiobook": null, "addedDate": "2026-01-03" }
+      ],
+      "description": null,
+      "numberOfFollowers": 0
+    },
+    {
+      "name": "Peak time",
+      "lastModifiedDate": "2026-10-03",
+      "items": [
+        { "track": { "trackName": "Banger (Extended Mix)", "artistName": "DJ Someone", "albumName": "Club Hits", "trackUri": "spotify:track:ddd" }, "episode": null, "localTrack": null, "audiobook": null, "addedDate": "2026-01-04" }
+      ],
+      "description": null,
+      "numberOfFollowers": 0
+    }
+  ]
+}
