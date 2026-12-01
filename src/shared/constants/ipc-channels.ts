@@ -15,6 +15,13 @@ export const IPC = {
   matchReset: 'match:reset',
   /** Main → renderer event. */
   matchProgress: 'match:progress',
+  downloadStart: 'download:start',
+  downloadCancel: 'download:cancel',
+  downloadCurrent: 'download:current',
+  downloadReveal: 'download:reveal',
+  /** Main → renderer event. */
+  downloadProgress: 'download:progress',
+  toolsCheck: 'tools:check',
   settingsGet: 'settings:get',
   settingsUpdate: 'settings:update',
   dialogChooseFolder: 'dialog:choose-folder',

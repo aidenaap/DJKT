@@ -1,4 +1,5 @@
 import type { Settings } from '../../shared/validation/schemas';
+import { RIGHTS_NOTICE } from '../../shared/constants/download-status';
 import { el, errorMessage } from '../components/dom';
 
 type NumberKey = 'searchTimeoutSeconds' | 'highConfidenceThreshold' | 'reviewThreshold';
@@ -43,11 +44,43 @@ export async function renderSettings(root: HTMLElement): Promise<void> {
   showFolder();
   const chooseFolder = el('button', { type: 'button', class: 'btn btn-secondary btn-sm', 'aria-describedby': 'library-folder' }, 'Choose folder');
   chooseFolder.addEventListener('click', async () => {
-    const folder = await window.api.dialog.chooseFolder();
+    const folder = await window.api.dialog.chooseFolder('library');
     if (folder === null) return;
     settings = await window.api.settings.update({ libraryFolder: folder });
     showFolder();
     status.textContent = 'Library folder saved.';
+  });
+
+  const downloadsToggle = el('input', { type: 'checkbox', id: 'youtube-downloads', name: 'youtubeDownloads', 'aria-describedby': 'rights-notice' });
+  downloadsToggle.checked = settings.youtubeDownloads;
+
+  const toolsText = el('p', { id: 'tools-folder', class: 'break-all tabular-nums' });
+  const toolsStatus = el('p', { role: 'status', 'aria-live': 'polite', class: 'font-semibold' });
+  const usePath = el('button', { type: 'button', class: 'btn btn-secondary btn-sm' }, 'Use system PATH');
+  const showTools = () => {
+    toolsText.textContent = settings.toolsFolder ?? 'Using yt-dlp and ffmpeg from the system PATH.';
+    usePath.hidden = settings.toolsFolder === null;
+  };
+  showTools();
+  const chooseTools = el('button', { type: 'button', class: 'btn btn-secondary btn-sm', 'aria-describedby': 'tools-folder' }, 'Choose folder');
+  chooseTools.addEventListener('click', async () => {
+    const folder = await window.api.dialog.chooseFolder('tools');
+    if (folder === null) return;
+    settings = await window.api.settings.update({ toolsFolder: folder });
+    showTools();
+    toolsStatus.textContent = 'Tools folder saved. Check the tools to confirm they run.';
+  });
+  usePath.addEventListener('click', async () => {
+    settings = await window.api.settings.update({ toolsFolder: null });
+    showTools();
+    toolsStatus.textContent = 'Using the system PATH.';
+  });
+  const checkTools = el('button', { type: 'button', class: 'btn btn-secondary btn-sm' }, 'Check tools');
+  checkTools.addEventListener('click', async () => {
+    toolsStatus.textContent = 'Checking…';
+    const found = await window.api.downloads.checkTools();
+    const line = (name: string, version: string | null) => (version ? `${name} ${version} found.` : `${name} not found.`);
+    toolsStatus.textContent = `${line('yt-dlp', found.ytdlp)} ${line('ffmpeg', found.ffmpeg)}`;
   });
 
   const fields = {
@@ -74,6 +107,21 @@ export async function renderSettings(root: HTMLElement): Promise<void> {
       el('legend', { class: 'mb-2 text-2xl font-bold font-condensed' }, 'Matching'),
       ...Object.values(fields).map((f) => f.wrapper),
     ),
+    el(
+      'fieldset',
+      { class: 'flex flex-col gap-4' },
+      el('legend', { class: 'mb-2 text-2xl font-bold font-condensed' }, 'YouTube downloads'),
+      el('div', { class: 'flex items-center gap-2' }, downloadsToggle, el('label', { for: 'youtube-downloads' }, 'Find and download audio from YouTube')),
+      el('p', { id: 'rights-notice', class: 'font-semibold' }, RIGHTS_NOTICE),
+      el(
+        'p',
+        { class: 'text-base text-ink-soft' },
+        'Needs yt-dlp and ffmpeg (yt-dlp also needs Deno for YouTube). Install them with winget: yt-dlp.yt-dlp, Gyan.FFmpeg and DenoLand.Deno, or put yt-dlp.exe and ffmpeg.exe in one folder and choose it below.',
+      ),
+      toolsText,
+      el('div', { class: 'flex flex-wrap gap-4' }, chooseTools, usePath, checkTools),
+      toolsStatus,
+    ),
     el('div', {}, el('button', { type: 'submit', class: 'btn btn-primary' }, 'Save settings')),
   );
 
@@ -89,6 +137,7 @@ export async function renderSettings(root: HTMLElement): Promise<void> {
       searchTimeoutSeconds: fields.searchTimeoutSeconds.input.valueAsNumber,
       highConfidenceThreshold: fields.highConfidenceThreshold.input.valueAsNumber,
       reviewThreshold: fields.reviewThreshold.input.valueAsNumber,
+      youtubeDownloads: downloadsToggle.checked,
     };
     try {
       settings = await window.api.settings.update(patch);

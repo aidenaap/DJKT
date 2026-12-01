@@ -1,4 +1,4 @@
-import type { ColumnMapping, ImportCommit, ImportFile, MatchStart, SelectCandidate, Settings, SettingsPatch } from '../validation/schemas';
+import type { ColumnMapping, DownloadStart, FolderPurpose, ImportCommit, ImportFile, MatchStart, SelectCandidate, Settings, SettingsPatch } from '../validation/schemas';
 
 export interface Project {
   id: number;
@@ -21,6 +21,19 @@ export interface Track {
   matchManual: boolean;
   matchMessage: string | null;
   bestCandidate: { title: string; artist: string; score: number; sourceUrl: string } | null;
+  /** YouTube source and download outcome. Null until downloads have been run for this track. */
+  download: TrackDownload | null;
+}
+
+/** done: audio saved. needs-review: a video was found but scored too low to download without the user. */
+export type DownloadStatus = 'done' | 'needs-review' | 'not-found' | 'failed';
+
+export interface TrackDownload {
+  status: DownloadStatus;
+  /** Best YouTube video, with title and artist as read from the video title. Null when none was found. */
+  source: { title: string; artist: string; durationMs: number | null; score: number; reasons: ScoreReason[]; url: string } | null;
+  filePath: string | null;
+  message: string | null;
 }
 
 /** pending: not searched yet. failed: the source could not be reached. confirmed: chosen by the user. */
@@ -61,6 +74,15 @@ export interface MatchProgress {
   message: string | null;
 }
 
+/** Same shape as matching progress; track is the row that just finished downloading. */
+export type DownloadProgress = MatchProgress;
+
+/** Installed versions, or null when the tool could not be run. */
+export interface ToolCheck {
+  ytdlp: string | null;
+  ffmpeg: string | null;
+}
+
 export type SourceType = 'spotify-account-export' | 'csv' | 'json';
 
 export type ImportPreview =
@@ -72,7 +94,7 @@ export type ImportPreview =
   /** Unrecognized CSV: the user maps columns, then commits with that mapping. */
   | { status: 'needs-mapping'; headers: string[]; sampleRows: string[][] };
 
-export type { ColumnMapping, ImportCommit, ImportFile, MatchStart, SelectCandidate };
+export type { ColumnMapping, DownloadStart, FolderPurpose, ImportCommit, ImportFile, MatchStart, SelectCandidate };
 
 /** The only surface the renderer can reach. Exposed by the preload as `window.api`. */
 export interface Api {
@@ -103,11 +125,21 @@ export interface Api {
     /** Returns an unsubscribe function. */
     onProgress(listener: (progress: MatchProgress) => void): () => void;
   };
+  downloads: {
+    /** Starts a background run and resolves with how many tracks it will process. Requires YouTube downloads on. */
+    start(request: DownloadStart): Promise<number>;
+    cancel(projectId: number): Promise<void>;
+    current(projectId: number): Promise<DownloadProgress | null>;
+    /** Shows the track's downloaded file in File Explorer. */
+    reveal(trackId: number): Promise<void>;
+    checkTools(): Promise<ToolCheck>;
+    onProgress(listener: (progress: DownloadProgress) => void): () => void;
+  };
   settings: {
     get(): Promise<Settings>;
     update(patch: SettingsPatch): Promise<Settings>;
   };
   dialog: {
-    chooseFolder(): Promise<string | null>;
+    chooseFolder(purpose: FolderPurpose): Promise<string | null>;
   };
 }

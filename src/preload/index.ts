@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from '../shared/constants/ipc-channels';
-import type { Api, MatchProgress } from '../shared/types/api';
+import type { Api, DownloadProgress, MatchProgress } from '../shared/types/api';
 
 // Narrow, typed bridge. The renderer never receives ipcRenderer itself.
 const api: Api = {
@@ -32,12 +32,24 @@ const api: Api = {
       return () => ipcRenderer.removeListener(IPC.matchProgress, wrapped);
     },
   },
+  downloads: {
+    start: (request) => ipcRenderer.invoke(IPC.downloadStart, request),
+    cancel: (projectId) => ipcRenderer.invoke(IPC.downloadCancel, projectId),
+    current: (projectId) => ipcRenderer.invoke(IPC.downloadCurrent, projectId),
+    reveal: (trackId) => ipcRenderer.invoke(IPC.downloadReveal, trackId),
+    checkTools: () => ipcRenderer.invoke(IPC.toolsCheck),
+    onProgress: (listener) => {
+      const wrapped = (_event: Electron.IpcRendererEvent, progress: DownloadProgress) => listener(progress);
+      ipcRenderer.on(IPC.downloadProgress, wrapped);
+      return () => ipcRenderer.removeListener(IPC.downloadProgress, wrapped);
+    },
+  },
   settings: {
     get: () => ipcRenderer.invoke(IPC.settingsGet),
     update: (patch) => ipcRenderer.invoke(IPC.settingsUpdate, patch),
   },
   dialog: {
-    chooseFolder: () => ipcRenderer.invoke(IPC.dialogChooseFolder),
+    chooseFolder: (purpose) => ipcRenderer.invoke(IPC.dialogChooseFolder, purpose),
   },
 };
 

@@ -1,7 +1,8 @@
 # Local Playlist Matcher
 
 Local-first Windows desktop app for matching playlist exports to recordings and organizing a music library.
-It never extracts or downloads audio from streaming services.
+It can download audio from YouTube with yt-dlp; this is off by default and you are responsible for having the
+rights to what you download.
 
 ## Requirements
 
@@ -24,8 +25,9 @@ It never extracts or downloads audio from streaming services.
 - `src/preload` – the narrow `window.api` bridge
 - `src/renderer` – UI (TypeScript + Tailwind, no framework)
 - `src/core/playlist` – playlist file import: format detection, CSV parser, per-source importers
+- `src/core/downloads` – yt-dlp wrapper (search, MP3 download, tool check) and the background download runner
 - `src/core/matching` – query variations, version detection, candidate scoring, the background match runner
-- `src/core/providers/search` – search provider interface and the MusicBrainz adapter
+- `src/core/providers/search` – search provider interface, the MusicBrainz adapter and the YouTube (yt-dlp search) adapter
 - `src/core/storage` – SQLite database, migrations, repositories
 - `src/shared` – IPC channel names, API types, Zod schemas
 - `tests/unit` – Vitest tests; `tests/fixtures` – sample playlist exports
@@ -36,6 +38,20 @@ Candidates come from the [MusicBrainz API](https://musicbrainz.org/doc/MusicBrai
 request per second, and a User-Agent naming the app (`src/main/app.ts`). Add a public product URL to that User-Agent
 before distributing. Only title, artist, album and ISRC are sent. Scores follow spec section 3.4; manual choices are
 never overwritten by a re-run.
+
+## YouTube downloads
+
+Off by default. Turn on in Settings › YouTube downloads, and choose a library folder.
+
+1. Install the tools: `winget install yt-dlp.yt-dlp Gyan.FFmpeg DenoLand.Deno` (yt-dlp needs Deno for YouTube),
+   or put `yt-dlp.exe` and `ffmpeg.exe` in one folder and choose it in Settings. Use **Check tools** to confirm.
+2. In a project, select **Download N tracks**. Each track's playlist title, artist and duration are searched on YouTube
+   (`ytsearch`, no API key) and the results are scored by the same matcher as MusicBrainz.
+3. High and review matches are saved as `<library>/<project>/<Artist> - <Title>.mp3`. Lower matches are marked
+   **Check source**; open the track to watch the video and download it yourself.
+
+Keep yt-dlp current (`yt-dlp -U` or `winget upgrade yt-dlp.yt-dlp`); YouTube changes often break old versions.
+Only download audio you have the right to use.
 
 ## Troubleshooting
 

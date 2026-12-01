@@ -209,17 +209,20 @@
     white-space: nowrap;
   }
   .status-badge[data-status='high'],
-  .status-badge[data-status='confirmed'] {
+  .status-badge[data-status='confirmed'],
+  .status-badge[data-status='done'] {
     background: var(--color-court);
     color: #303841;
   }
   .status-badge[data-status='review'],
-  .status-badge[data-status='needs-choice'] {
+  .status-badge[data-status='needs-choice'],
+  .status-badge[data-status='needs-review'] {
     border-color: var(--color-signal);
   }
   .status-badge[data-status='low'],
   .status-badge[data-status='unavailable'],
-  .status-badge[data-status='failed'] {
+  .status-badge[data-status='failed'],
+  .status-badge[data-status='not-found'] {
     border-style: dashed;
   }
   .status-badge[data-status='pending'],

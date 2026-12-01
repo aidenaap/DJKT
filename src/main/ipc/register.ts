@@ -1,7 +1,10 @@
-import { BrowserWindow, dialog, ipcMain, nativeTheme, type IpcMainInvokeEvent, type OpenDialogOptions } from 'electron';
+import { existsSync } from 'node:fs';
+import { BrowserWindow, dialog, ipcMain, nativeTheme, shell, type IpcMainInvokeEvent, type OpenDialogOptions } from 'electron';
 import { z } from 'zod';
 import { IPC } from '../../shared/constants/ipc-channels';
 import {
+  downloadStartSchema,
+  folderPurposeSchema,
   importCommitSchema,
   importFileSchema,
   matchStartSchema,
@@ -13,7 +16,10 @@ import {
 } from '../../shared/validation/schemas';
 import { parsePlaylistFile, previewPlaylistFile } from '../../core/playlist/import-file';
 import { ImportError } from '../../core/playlist/types';
+import type { createDownloadRunner } from '../../core/downloads/download-runner';
+import { checkTools, toolPaths } from '../../core/downloads/yt-dlp';
 import type { createMatchRunner } from '../../core/matching/match-runner';
+import type { createDownloadsRepository } from '../../core/storage/repositories/downloads';
 import type { createMatchesRepository } from '../../core/storage/repositories/matches';
 import type { createProjectsRepository } from '../../core/storage/repositories/projects';
 import type { createSettingsRepository } from '../../core/storage/repositories/settings';
@@ -26,6 +32,8 @@ interface Deps {
   tracks: ReturnType<typeof createTracksRepository>;
   matches: ReturnType<typeof createMatchesRepository>;
   runner: ReturnType<typeof createMatchRunner>;
+  downloads: ReturnType<typeof createDownloadsRepository>;
+  downloadRunner: ReturnType<typeof createDownloadRunner>;
 }
 
 /** Registers a handler that rejects untrusted senders and invalid input before running. */
@@ -46,7 +54,7 @@ function handle<S extends z.ZodType, R>(
   });
 }
 
-export function registerIpcHandlers({ projects, settings, tracks, matches, runner }: Deps): void {
+export function registerIpcHandlers({ projects, settings, tracks, matches, runner, downloads, downloadRunner }: Deps): void {
   const none = z.undefined(); // channels that take no input
 
   handle(IPC.projectsList, none, () => projects.list());
@@ -71,6 +79,20 @@ export function registerIpcHandlers({ projects, settings, tracks, matches, runne
   handle(IPC.matchMarkUnavailable, trackIdSchema, (trackId) => matches.markUnavailable(trackId));
   handle(IPC.matchReset, trackIdSchema, (trackId) => matches.reset(trackId));
 
+  handle(IPC.downloadStart, downloadStartSchema, (request) => {
+    if (!settings.get().youtubeDownloads) throw new Error('YouTube downloads are turned off. Turn them on in Settings.');
+    return downloadRunner.start(request);
+  });
+  handle(IPC.downloadCancel, projectIdSchema, (projectId) => downloadRunner.cancel(projectId));
+  handle(IPC.downloadCurrent, projectIdSchema, (projectId) => downloadRunner.current(projectId));
+  handle(IPC.downloadReveal, trackIdSchema, (trackId) => {
+    // Only paths the app saved itself are revealed; the renderer never passes a path.
+    const file = downloads.filePath(trackId);
+    if (!file || !existsSync(file)) throw new Error('The file has been moved or deleted.');
+    shell.showItemInFolder(file);
+  });
+  handle(IPC.toolsCheck, none, () => checkTools(toolPaths(settings.get().toolsFolder)));
+
   handle(IPC.settingsGet, none, () => settings.get());
   handle(IPC.settingsUpdate, settingsPatchSchema, (patch) => {
     const next = settings.update(patch);
@@ -78,9 +100,10 @@ export function registerIpcHandlers({ projects, settings, tracks, matches, runne
     return next;
   });
 
-  handle(IPC.dialogChooseFolder, none, async (_input, event) => {
+  handle(IPC.dialogChooseFolder, folderPurposeSchema, async (purpose, event) => {
     const win = BrowserWindow.fromWebContents(event.sender);
-    const options: OpenDialogOptions = { title: 'Choose library folder', properties: ['openDirectory', 'createDirectory'] };
+    const title = purpose === 'tools' ? 'Choose the folder with yt-dlp and ffmpeg' : 'Choose library folder';
+    const options: OpenDialogOptions = { title, properties: ['openDirectory', 'createDirectory'] };
     const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
     return result.canceled ? null : (result.filePaths[0] ?? null);
   });

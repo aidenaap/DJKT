@@ -104,7 +104,7 @@ export async function renderProjects(root: HTMLElement): Promise<void> {
         el(
           'p',
           { class: 'max-w-[60ch] text-ink-soft' },
-          'Each project holds one playlist and its matching history, stored only on this PC. Open a project to import a CSV or JSON playlist export. This app never downloads audio from streaming services.',
+          'Each project holds one playlist and its matching history, stored only on this PC. Open a project to import a CSV or JSON playlist export. Audio is downloaded from YouTube only if you turn that on in Settings.',
         ),
       ),
       form,

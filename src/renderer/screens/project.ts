@@ -1,6 +1,7 @@
 import type { Track } from '../../shared/types/api';
 import { MATCH_STATUS_LABELS, MATCH_STATUS_ORDER } from '../../shared/constants/match-status';
 import { el } from '../components/dom';
+import { createDownloadPanel } from '../components/download-panel';
 import { createImportPanel } from '../components/import-panel';
 import { openMatchDetails } from '../components/match-details';
 import { createMatchPanel } from '../components/match-panel';
@@ -29,14 +30,28 @@ export async function renderProject(root: HTMLElement, id: number): Promise<void
   document.title = `${project.name} | Local Playlist Matcher`;
 
   let tracks = await window.api.tracks.list(id);
+  const { youtubeDownloads } = await window.api.settings.get();
   const replaceTrack = (next: Track) => {
     tracks = tracks.map((t) => (t.id === next.id ? next : t));
     table.setTracks(tracks);
     updateFilter();
     matchPanel.refresh();
+    downloadPanel?.refresh();
   };
-  const table = createTrackTable(tracks, { onOpen: (t) => openMatchDetails(t, { onChange: replaceTrack }) });
+  const table = createTrackTable(tracks, { onOpen: (t) => openMatchDetails(t, { projectId: id, onChange: replaceTrack }) });
   const matchPanel = createMatchPanel({ projectId: id, tracks: () => tracks, onTrack: replaceTrack, onCurrent: (trackId) => table.setCurrent(trackId) });
+  const downloadPanel = youtubeDownloads
+    ? createDownloadPanel({ projectId: id, tracks: () => tracks, onTrack: replaceTrack, onCurrent: (trackId) => table.setDownloading(trackId) })
+    : null;
+  const downloadSection =
+    downloadPanel?.element ??
+    el(
+      'p',
+      { class: 'max-w-[68ch] text-ink-soft' },
+      'To download audio for matched tracks from YouTube, turn on YouTube downloads in ',
+      el('a', { href: '#/settings', class: 'text-link' }, 'Settings'),
+      '.',
+    );
 
   const filter = el('select', { id: 'status-filter', class: 'field-input bg-paper' });
   filter.addEventListener('change', () => table.setFilter(filter.value as StatusFilter));
@@ -58,6 +73,7 @@ export async function renderProject(root: HTMLElement, id: number): Promise<void
       tracks = next;
       table.setTracks(tracks);
       matchPanel.refresh();
+      downloadPanel?.refresh();
       show();
     },
   });
@@ -80,7 +96,7 @@ export async function renderProject(root: HTMLElement, id: number): Promise<void
     );
     replace.open = false;
     replace.replaceChildren(replace.firstElementChild!, panel);
-    body.replaceChildren(matchPanel.element, review, replace);
+    body.replaceChildren(matchPanel.element, downloadSection, review, replace);
   }
 
   const body = el('div', { class: 'flex flex-col gap-10' });

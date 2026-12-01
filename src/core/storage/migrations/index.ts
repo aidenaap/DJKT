@@ -58,4 +58,20 @@ export const migrations: string[] = [
   ALTER TABLE tracks ADD COLUMN selected_candidate_id INTEGER REFERENCES candidates(id) ON DELETE SET NULL;
   ALTER TABLE tracks ADD COLUMN matched_at TEXT;
   `,
+  `
+  CREATE TABLE audio_downloads (
+    track_id INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
+    status TEXT NOT NULL,
+    video_id TEXT,
+    title TEXT,
+    artist TEXT,
+    duration_ms INTEGER,
+    score INTEGER,
+    score_reasons_json TEXT,
+    source_url TEXT,
+    file_path TEXT,
+    message TEXT,
+    updated_at TEXT NOT NULL
+  );
+  `,
 ];

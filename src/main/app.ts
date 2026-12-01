@@ -1,8 +1,12 @@
 import { join } from 'node:path';
 import { app, BrowserWindow, nativeTheme } from 'electron';
+import { createDownloadRunner } from '../core/downloads/download-runner';
+import { downloadAudio, safeFileName, toolPaths } from '../core/downloads/yt-dlp';
 import { createMatchRunner } from '../core/matching/match-runner';
 import { createMusicBrainzProvider } from '../core/providers/search/musicbrainz';
+import { createYouTubeProvider } from '../core/providers/search/youtube';
 import { openDatabase } from '../core/storage/database';
+import { createDownloadsRepository } from '../core/storage/repositories/downloads';
 import { createMatchesRepository } from '../core/storage/repositories/matches';
 import { createProjectsRepository } from '../core/storage/repositories/projects';
 import { createSettingsRepository } from '../core/storage/repositories/settings';
@@ -23,6 +27,10 @@ app.whenReady().then(() => {
 
   const tracks = createTracksRepository(db);
   const matches = createMatchesRepository(db, tracks);
+  const thresholds = () => {
+    const s = settings.get();
+    return { high: s.highConfidenceThreshold, review: s.reviewThreshold };
+  };
   const runner = createMatchRunner({
     matches,
     // Generic app identity only, per MusicBrainz rules. Add a public product URL here before distribution.
@@ -30,16 +38,31 @@ app.whenReady().then(() => {
       userAgent: `LocalPlaylistMatcher/${app.getVersion()}`,
       timeoutMs: () => settings.get().searchTimeoutSeconds * 1000,
     }),
-    thresholds: () => {
-      const s = settings.get();
-      return { high: s.highConfidenceThreshold, review: s.reviewThreshold };
-    },
+    thresholds,
     onProgress: (progress) => {
       for (const win of BrowserWindow.getAllWindows()) win.webContents.send(IPC.matchProgress, progress);
     },
   });
 
-  registerIpcHandlers({ projects: createProjectsRepository(db), settings, tracks, matches, runner });
+  const projects = createProjectsRepository(db);
+  const downloads = createDownloadsRepository(db, tracks);
+  const tools = () => toolPaths(settings.get().toolsFolder);
+  const downloadRunner = createDownloadRunner({
+    downloads,
+    provider: createYouTubeProvider(tools),
+    thresholds,
+    outputFolder: (projectId) => {
+      const library = settings.get().libraryFolder;
+      if (!library) throw new Error('Choose a library folder in Settings first.');
+      return join(library, safeFileName(projects.get(projectId)?.name ?? 'Playlist'));
+    },
+    download: (videoId, folder, fileStem, signal) => downloadAudio(tools(), videoId, folder, fileStem, signal),
+    onProgress: (progress) => {
+      for (const win of BrowserWindow.getAllWindows()) win.webContents.send(IPC.downloadProgress, progress);
+    },
+  });
+
+  registerIpcHandlers({ projects, settings, tracks, matches, runner, downloads, downloadRunner });
   let mainWindow = createMainWindow();
 
   app.on('second-instance', () => {

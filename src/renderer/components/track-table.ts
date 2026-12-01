@@ -1,4 +1,5 @@
 import type { MatchStatus, Track } from '../../shared/types/api';
+import { DOWNLOAD_STATUS_LABELS } from '../../shared/constants/download-status';
 import { MATCH_STATUS_LABELS } from '../../shared/constants/match-status';
 import { el } from './dom';
 
@@ -59,6 +60,7 @@ export function createTrackTable(initial: Track[], { onOpen }: Options) {
   let descending = false;
   let filter: StatusFilter = 'all';
   let currentId: number | null = null;
+  let downloadingId: number | null = null;
   const tbody = el('tbody');
   const caption = el('caption', { class: 'sr-only' });
   const headerCells = COLUMNS.map((column) => {
@@ -71,12 +73,19 @@ export function createTrackTable(initial: Track[], { onOpen }: Options) {
     return el('th', { scope: 'col', class: `py-2 pr-6 ${column.numeric ? 'tabular-nums' : ''}` }, button);
   });
   headerCells.splice(6, 0, el('th', { scope: 'col', class: 'py-2 pr-6' }, 'Best candidate'));
+  headerCells.push(el('th', { scope: 'col', class: 'py-2 pl-6' }, 'Audio'));
 
   function row(t: Track): HTMLTableRowElement {
     const searching = t.id === currentId;
     const open = el('button', { type: 'button', class: 'row-link', 'aria-haspopup': 'dialog', 'data-track-id': String(t.id) }, t.title);
     open.addEventListener('click', () => onOpen(t));
     const best = t.bestCandidate;
+    const audio =
+      t.id === downloadingId
+        ? el('span', { class: 'status-badge', 'data-status': 'searching' }, 'Downloading…')
+        : t.download
+          ? el('span', { class: 'status-badge', 'data-status': t.download.status }, DOWNLOAD_STATUS_LABELS[t.download.status])
+          : unknown();
     return el(
       'tr',
       { class: 'border-b border-ink/15 align-top', ...(searching ? { 'aria-busy': 'true' } : {}) },
@@ -88,11 +97,12 @@ export function createTrackTable(initial: Track[], { onOpen }: Options) {
       el('td', { class: 'py-2 pr-6' }, searching ? el('span', { class: 'status-badge', 'data-status': 'searching' }, 'Searching…') : statusBadge(t)),
       el('td', { class: 'py-2 pr-6' }, best ? `${best.title} · ${best.artist}` : unknown()),
       el('td', { class: 'py-2 tabular-nums' }, best ? String(best.score) : unknown()),
+      el('td', { class: 'py-2 pl-6' }, audio),
     );
   }
 
   function render(): void {
-    const sortable = headerCells.filter((_c, i) => i !== 6);
+    const sortable = headerCells.filter((_c, i) => i !== 6 && i <= COLUMNS.length);
     COLUMNS.forEach((column, i) => {
       if (column.key === sortKey) sortable[i]!.setAttribute('aria-sort', descending ? 'descending' : 'ascending');
       else sortable[i]!.removeAttribute('aria-sort');
@@ -127,6 +137,10 @@ export function createTrackTable(initial: Track[], { onOpen }: Options) {
     },
     setCurrent(trackId: number | null) {
       currentId = trackId;
+      render();
+    },
+    setDownloading(trackId: number | null) {
+      downloadingId = trackId;
       render();
     },
   };

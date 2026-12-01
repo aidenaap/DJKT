@@ -1,6 +1,6 @@
 import type { Database } from '../database';
 import type { ImportedTrack } from '../../playlist/types';
-import type { MatchStatus, SourceType, Track } from '../../../shared/types/api';
+import type { DownloadStatus, MatchStatus, SourceType, Track } from '../../../shared/types/api';
 
 interface TrackRow {
   id: number;
@@ -17,6 +17,15 @@ interface TrackRow {
   c_artist: string | null;
   c_score: number | null;
   c_url: string | null;
+  d_status: DownloadStatus | null;
+  d_title: string | null;
+  d_artist: string | null;
+  d_duration: number | null;
+  d_score: number | null;
+  d_reasons: string | null;
+  d_url: string | null;
+  d_file: string | null;
+  d_message: string | null;
 }
 
 const toTrack = (r: TrackRow): Track => ({
@@ -32,12 +41,27 @@ const toTrack = (r: TrackRow): Track => ({
   matchMessage: r.match_message,
   bestCandidate:
     r.c_title === null ? null : { title: r.c_title, artist: r.c_artist ?? '', score: r.c_score ?? 0, sourceUrl: r.c_url ?? '' },
+  download:
+    r.d_status === null
+      ? null
+      : {
+          status: r.d_status,
+          source:
+            r.d_url === null
+              ? null
+              : { title: r.d_title ?? '', artist: r.d_artist ?? '', durationMs: r.d_duration, score: r.d_score ?? 0, reasons: JSON.parse(r.d_reasons ?? '[]'), url: r.d_url },
+          filePath: r.d_file,
+          message: r.d_message,
+        },
 });
 
 const SELECT_TRACK = `
   SELECT t.id, t.position, t.title, t.artist, t.album, t.duration_ms, t.isrc, t.match_status, t.match_manual, t.match_message,
-         c.title AS c_title, c.artist AS c_artist, c.score AS c_score, c.source_url AS c_url
-  FROM tracks t LEFT JOIN candidates c ON c.id = t.selected_candidate_id`;
+         c.title AS c_title, c.artist AS c_artist, c.score AS c_score, c.source_url AS c_url,
+         d.status AS d_status, d.title AS d_title, d.artist AS d_artist, d.duration_ms AS d_duration, d.score AS d_score,
+         d.score_reasons_json AS d_reasons, d.source_url AS d_url, d.file_path AS d_file, d.message AS d_message
+  FROM tracks t LEFT JOIN candidates c ON c.id = t.selected_candidate_id
+  LEFT JOIN audio_downloads d ON d.track_id = t.id`;
 
 export function createTracksRepository(db: Database) {
   function listByProject(projectId: number): Track[] {

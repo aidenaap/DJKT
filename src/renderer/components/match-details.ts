@@ -1,4 +1,5 @@
 import type { Candidate, ScoreReason, Track } from '../../shared/types/api';
+import { DOWNLOAD_STATUS_LABELS } from '../../shared/constants/download-status';
 import { el, errorMessage } from './dom';
 import { formatDuration, statusBadge, unknown } from './track-table';
 
@@ -24,11 +25,19 @@ const STATUS_HELP: Partial<Record<Track['matchStatus'], string>> = {
 };
 
 interface Options {
+  projectId: number;
   onChange: (track: Track) => void;
 }
 
+const DOWNLOAD_HELP: Record<NonNullable<Track['download']>['status'], string> = {
+  done: 'The audio of this video is saved in your library folder.',
+  'needs-review': 'This video scored below the review score, so it was not downloaded. Watch it to check, then download it if it is the right recording.',
+  'not-found': 'No YouTube video was close enough to this track.',
+  failed: 'The last search or download failed.',
+};
+
 /** Modal with the original metadata, every stored candidate, its score breakdown and the manual decisions. */
-export function openMatchDetails(initial: Track, { onChange }: Options): void {
+export function openMatchDetails(initial: Track, { projectId, onChange }: Options): void {
   let track = initial;
   const dialog = el('dialog', { class: 'match-dialog scrollbar-slim', 'aria-labelledby': 'match-title' });
   const status = el('p', { role: 'status', 'aria-live': 'polite', class: 'font-semibold' });
@@ -73,6 +82,41 @@ export function openMatchDetails(initial: Track, { onChange }: Options): void {
     );
   }
 
+  function downloadSection(): HTMLElement | null {
+    const d = track.download;
+    if (!d) return null;
+    const s = d.source;
+    const download = el('button', { type: 'button', class: 'btn btn-secondary btn-sm' }, d.status === 'failed' ? 'Try again' : 'Download this video');
+    download.addEventListener('click', async () => {
+      try {
+        await window.api.downloads.start({ projectId, trackId: track.id });
+        status.textContent = 'Download started. The Audio column shows when it is done.';
+      } catch (e) {
+        status.textContent = errorMessage(e);
+      }
+    });
+    const reveal = el('button', { type: 'button', class: 'btn btn-secondary btn-sm' }, 'Show in folder');
+    reveal.addEventListener('click', () => void window.api.downloads.reveal(track.id).catch((e: unknown) => (status.textContent = errorMessage(e))));
+    const meta = s ? [`Score ${s.score} of 100`, s.durationMs === null ? null : formatDuration(s.durationMs)].filter(Boolean).join(' · ') : '';
+    return el(
+      'section',
+      { 'aria-labelledby': 'youtube-heading', class: 'flex flex-col gap-3' },
+      el('h3', { id: 'youtube-heading', class: 'font-condensed text-xl font-bold' }, 'YouTube source'),
+      el('p', {}, el('span', { class: 'status-badge', 'data-status': d.status }, DOWNLOAD_STATUS_LABELS[d.status])),
+      el('p', { class: 'max-w-[68ch]' }, d.message ?? DOWNLOAD_HELP[d.status]),
+      s ? el('p', {}, el('strong', {}, `${s.artist} – ${s.title}`), ` · ${meta}`) : null,
+      s ? el('ul', { class: 'flex flex-col gap-1', 'aria-label': 'Score reasons for the YouTube video' }, ...s.reasons.map(reasonItem)) : null,
+      d.filePath ? el('p', { class: 'break-all' }, `Saved to ${d.filePath}`) : null,
+      el(
+        'div',
+        { class: 'flex flex-wrap items-center gap-4' },
+        s && (d.status === 'needs-review' || d.status === 'failed') ? download : null,
+        d.filePath ? reveal : null,
+        s ? el('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer', class: 'text-link' }, 'Watch on YouTube', el('span', { class: 'sr-only' }, ' (opens in your browser)')) : null,
+      ),
+    );
+  }
+
   async function render(): Promise<void> {
     const candidates = await window.api.matching.candidates(track.id);
     const unavailable = el('button', { type: 'button', class: 'btn btn-secondary btn-sm' }, 'Mark as unavailable');
@@ -111,6 +155,7 @@ export function openMatchDetails(initial: Track, { onChange }: Options): void {
             ? el('ol', { class: 'flex flex-col gap-4' }, ...candidates.map(candidateCard))
             : el('p', { class: 'text-ink-soft' }, 'No candidates stored for this track.'),
         ),
+        downloadSection(),
         status,
         el('div', { class: 'flex flex-wrap gap-4' }, unavailable, track.matchManual ? undo : null, close),
       ),

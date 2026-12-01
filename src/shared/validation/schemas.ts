@@ -38,6 +38,16 @@ export const matchStartSchema = z.object({
 
 export const selectCandidateSchema = z.object({ trackId: trackIdSchema, candidateId: z.number().int().positive() });
 
+export const downloadStartSchema = z.object({
+  projectId: projectIdSchema,
+  /** One track, using its stored YouTube source even if it scored low. Omitted: every track not downloaded yet. */
+  trackId: trackIdSchema.optional(),
+});
+
+export const folderPurposeSchema = z.enum(['library', 'tools']);
+
+export type DownloadStart = z.infer<typeof downloadStartSchema>;
+export type FolderPurpose = z.infer<typeof folderPurposeSchema>;
 export type MatchStart = z.infer<typeof matchStartSchema>;
 export type SelectCandidate = z.infer<typeof selectCandidateSchema>;
 
@@ -52,6 +62,9 @@ export const settingsSchema = z
     searchTimeoutSeconds: z.number().int().min(5).max(120),
     highConfidenceThreshold: z.number().int().min(1).max(100),
     reviewThreshold: z.number().int().min(0).max(99),
+    youtubeDownloads: z.boolean(),
+    /** Folder holding yt-dlp.exe and ffmpeg.exe. Null: use the system PATH. */
+    toolsFolder: z.string().max(1024).nullable(),
   })
   .refine((s) => s.reviewThreshold < s.highConfidenceThreshold, {
     message: 'Review threshold must be lower than the high-confidence threshold.',
@@ -65,6 +78,8 @@ export const settingsPatchSchema = z
     searchTimeoutSeconds: z.number(),
     highConfidenceThreshold: z.number(),
     reviewThreshold: z.number(),
+    youtubeDownloads: z.boolean(),
+    toolsFolder: z.string().max(1024).nullable(),
   })
   .partial()
   .strict();
@@ -78,4 +93,6 @@ export const DEFAULT_SETTINGS: Settings = {
   searchTimeoutSeconds: 15,
   highConfidenceThreshold: 90,
   reviewThreshold: 70,
+  youtubeDownloads: false,
+  toolsFolder: null,
 };
