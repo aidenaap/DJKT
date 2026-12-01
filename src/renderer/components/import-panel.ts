@@ -145,17 +145,17 @@ export function createImportPanel({ projectId, currentCount, onImported }: Optio
 
     const sample = el(
       'table',
-      { class: 'w-full border-collapse' },
-      el('caption', { class: 'mb-2 text-left font-condensed text-xl font-semibold' }, 'First rows of your file'),
-      el('thead', {}, el('tr', { class: 'border-b-2 border-ink text-left font-condensed' }, ...preview.headers.map((h, i) => el('th', { scope: 'col', class: 'py-2 pr-6' }, h || `Column ${i + 1}`)))),
-      el('tbody', {}, ...preview.sampleRows.map((row) => el('tr', { class: 'border-b border-ink/15' }, ...preview.headers.map((_h, i) => el('td', { class: 'py-2 pr-6' }, row[i] ?? ''))))),
+      { class: 'data-table' },
+      el('caption', { class: 'p-3 text-left font-condensed text-xl font-semibold' }, 'First rows of your file'),
+      el('thead', {}, el('tr', {}, ...preview.headers.map((h, i) => el('th', { scope: 'col' }, h || `Column ${i + 1}`)))),
+      el('tbody', {}, ...preview.sampleRows.map((row) => el('tr', {}, ...preview.headers.map((_h, i) => el('td', {}, row[i] ?? ''))))),
     );
 
     const form = el(
       'form',
       { class: 'flex flex-col gap-6', novalidate: '' },
       el('p', { class: 'max-w-[68ch]' }, 'The columns in this file were not recognized. Choose which column holds each field.'),
-      el('div', { class: 'scrollbar-slim overflow-x-auto' }, sample),
+      el('div', { class: 'table-shell scrollbar-slim' }, sample),
       ...selects.map((s) => s.wrapper),
       el('div', {}, el('button', { type: 'submit', class: 'btn btn-primary' }, 'Import playlist')),
     );

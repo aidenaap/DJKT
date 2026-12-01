@@ -69,7 +69,7 @@ export function runTool(bin: string, args: string[], signal: AbortSignal): Promi
   });
 }
 
-/** Windows-safe file or folder name: no reserved characters or names, no trailing dot or space. */
+/** Windows-safe file or folder name: no reserved characters or device names (CON, CON.txt), no trailing dot or space. */
 export function safeFileName(text: string): string {
   const cleaned = text
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '')
@@ -77,7 +77,7 @@ export function safeFileName(text: string): string {
     .trim()
     .slice(0, 150)
     .replace(/[. ]+$/, '');
-  return !cleaned || /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(cleaned) ? 'Untitled' : cleaned;
+  return !cleaned || /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(cleaned) ? 'Untitled' : cleaned;
 }
 
 /**

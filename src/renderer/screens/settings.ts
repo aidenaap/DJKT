@@ -33,10 +33,15 @@ export async function renderSettings(root: HTMLElement): Promise<void> {
   const status = el('p', { role: 'status', 'aria-live': 'polite', class: 'text-ink-soft' });
 
   const themeOptions = (['system', 'light', 'dark'] as const).map((value) => {
-    const radio = el('input', { type: 'radio', name: 'theme', id: `theme-${value}`, value });
+    const radio = el('input', { type: 'radio', name: 'theme', id: `theme-${value}`, value, class: 'choice-radio' });
     radio.checked = settings.theme === value;
     const text = { system: 'Match Windows', light: 'Light', dark: 'Dark' }[value];
-    return el('div', { class: 'flex items-center gap-2' }, radio, el('label', { for: `theme-${value}` }, text));
+    return el(
+      'label',
+      { for: `theme-${value}`, class: 'choice-card' },
+      el('span', { class: 'theme-swatch', 'data-theme': value, 'aria-hidden': 'true' }),
+      el('span', { class: 'choice-row' }, radio, text),
+    );
   });
 
   const folderText = el('p', { id: 'library-folder', class: 'break-all tabular-nums' });
@@ -48,10 +53,10 @@ export async function renderSettings(root: HTMLElement): Promise<void> {
     if (folder === null) return;
     settings = await window.api.settings.update({ libraryFolder: folder });
     showFolder();
-    status.textContent = 'Library folder saved.';
+    status.textContent = 'Base library folder saved.';
   });
 
-  const downloadsToggle = el('input', { type: 'checkbox', id: 'youtube-downloads', name: 'youtubeDownloads', 'aria-describedby': 'rights-notice' });
+  const downloadsToggle = el('input', { type: 'checkbox', role: 'switch', id: 'youtube-downloads', name: 'youtubeDownloads', class: 'switch-input', 'aria-describedby': 'rights-notice' });
   downloadsToggle.checked = settings.youtubeDownloads;
 
   const toolsText = el('p', { id: 'tools-folder', class: 'break-all tabular-nums' });
@@ -91,27 +96,35 @@ export async function renderSettings(root: HTMLElement): Promise<void> {
 
   const form = el(
     'form',
-    { class: 'flex max-w-[68ch] flex-col gap-10', novalidate: '' },
-    el('fieldset', { class: 'flex flex-col gap-3' }, el('legend', { class: 'mb-2 text-2xl font-bold font-condensed' }, 'Theme'), ...themeOptions),
+    { class: 'flex max-w-[68ch] flex-col gap-10 xl:max-w-5xl', novalidate: '' },
     el(
       'section',
       { 'aria-labelledby': 'library-heading', class: 'flex flex-col gap-3' },
-      el('h2', { id: 'library-heading' }, 'Library folder'),
-      el('p', { class: 'text-base text-ink-soft' }, 'Where organized audio files will be saved.'),
+      el('h2', { id: 'library-heading' }, 'Base library folder'),
+      el(
+        'p',
+        { class: 'text-base text-ink-soft' },
+        'Downloads are saved here, in a subfolder for each project named after the project.',
+      ),
       folderText,
       el('div', {}, chooseFolder),
     ),
     el(
       'fieldset',
-      { class: 'flex flex-col gap-6' },
-      el('legend', { class: 'mb-2 text-2xl font-bold font-condensed' }, 'Matching'),
-      ...Object.values(fields).map((f) => f.wrapper),
+      {},
+      el('legend', { class: 'mb-4 text-2xl font-bold font-condensed' }, 'Matching'),
+      el('div', { class: 'grid gap-6 xl:grid-cols-3' }, ...Object.values(fields).map((f) => f.wrapper)),
     ),
     el(
       'fieldset',
-      { class: 'flex flex-col gap-4' },
+      { class: 'flex max-w-[68ch] flex-col gap-4' },
       el('legend', { class: 'mb-2 text-2xl font-bold font-condensed' }, 'YouTube downloads'),
-      el('div', { class: 'flex items-center gap-2' }, downloadsToggle, el('label', { for: 'youtube-downloads' }, 'Find and download audio from YouTube')),
+      el(
+        'label',
+        { for: 'youtube-downloads', class: 'flex cursor-pointer items-center gap-4 font-semibold' },
+        downloadsToggle,
+        'Find and download audio from YouTube',
+      ),
       el('p', { id: 'rights-notice', class: 'font-semibold' }, RIGHTS_NOTICE),
       el(
         'p',
@@ -121,6 +134,12 @@ export async function renderSettings(root: HTMLElement): Promise<void> {
       toolsText,
       el('div', { class: 'flex flex-wrap gap-4' }, chooseTools, usePath, checkTools),
       toolsStatus,
+    ),
+    el(
+      'fieldset',
+      {},
+      el('legend', { class: 'mb-4 text-2xl font-bold font-condensed' }, 'Theme'),
+      el('div', { class: 'grid max-w-[68ch] gap-4 xl:max-w-none xl:grid-cols-3' }, ...themeOptions),
     ),
     el('div', {}, el('button', { type: 'submit', class: 'btn btn-primary' }, 'Save settings')),
   );

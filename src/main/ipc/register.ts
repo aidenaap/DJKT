@@ -102,7 +102,7 @@ export function registerIpcHandlers({ projects, settings, tracks, matches, runne
 
   handle(IPC.dialogChooseFolder, folderPurposeSchema, async (purpose, event) => {
     const win = BrowserWindow.fromWebContents(event.sender);
-    const title = purpose === 'tools' ? 'Choose the folder with yt-dlp and ffmpeg' : 'Choose library folder';
+    const title = purpose === 'tools' ? 'Choose the folder with yt-dlp and ffmpeg' : 'Choose base library folder';
     const options: OpenDialogOptions = { title, properties: ['openDirectory', 'createDirectory'] };
     const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
     return result.canceled ? null : (result.filePaths[0] ?? null);

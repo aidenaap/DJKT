@@ -53,7 +53,7 @@ app.whenReady().then(() => {
     thresholds,
     outputFolder: (projectId) => {
       const library = settings.get().libraryFolder;
-      if (!library) throw new Error('Choose a library folder in Settings first.');
+      if (!library) throw new Error('Choose a base library folder in Settings first.');
       return join(library, safeFileName(projects.get(projectId)?.name ?? 'Playlist'));
     },
     download: (videoId, folder, fileStem, signal) => downloadAudio(tools(), videoId, folder, fileStem, signal),

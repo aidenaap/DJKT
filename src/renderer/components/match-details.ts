@@ -1,6 +1,7 @@
 import type { Candidate, ScoreReason, Track } from '../../shared/types/api';
 import { DOWNLOAD_STATUS_LABELS } from '../../shared/constants/download-status';
 import { el, errorMessage } from './dom';
+import { icon } from './icons';
 import { formatDuration, statusBadge, unknown } from './track-table';
 
 const SIGN: Record<ScoreReason['kind'], string> = { match: '✓', partial: '≈', miss: '✗', penalty: '!', bonus: '+' };
@@ -30,7 +31,7 @@ interface Options {
 }
 
 const DOWNLOAD_HELP: Record<NonNullable<Track['download']>['status'], string> = {
-  done: 'The audio of this video is saved in your library folder.',
+  done: 'The audio of this video is saved in this project\'s subfolder of your base library folder.',
   'needs-review': 'This video scored below the review score, so it was not downloaded. Watch it to check, then download it if it is the right recording.',
   'not-found': 'No YouTube video was close enough to this track.',
   failed: 'The last search or download failed.',
@@ -124,7 +125,7 @@ export function openMatchDetails(initial: Track, { projectId, onChange }: Option
     unavailable.addEventListener('click', () => void act(() => window.api.matching.markUnavailable(track.id), 'Marked as unavailable.'));
     const undo = el('button', { type: 'button', class: 'btn btn-secondary btn-sm' }, 'Undo my choice');
     undo.addEventListener('click', () => void act(() => window.api.matching.reset(track.id), 'Returned to the automatic result.'));
-    const close = el('button', { type: 'button', class: 'btn btn-primary btn-sm' }, 'Close');
+    const close = el('button', { type: 'button', class: 'btn-icon', 'aria-label': 'Close track details', title: 'Close' }, icon('close', 20));
     close.addEventListener('click', () => dialog.close());
 
     const help = track.matchStatus === 'failed' ? track.matchMessage : track.matchManual ? 'You decided this match. Re-running matching will keep it.' : STATUS_HELP[track.matchStatus];
@@ -132,7 +133,12 @@ export function openMatchDetails(initial: Track, { projectId, onChange }: Option
       el(
         'div',
         { class: 'flex flex-col gap-6' },
-        el('header', { class: 'flex flex-col gap-2' }, el('h2', { id: 'match-title' }, track.title), el('p', {}, statusBadge(track)), help ? el('p', { class: 'max-w-[68ch]' }, help) : null),
+        el(
+          'header',
+          { class: 'drawer-head' },
+          el('div', { class: 'flex min-w-0 flex-1 flex-col gap-2' }, el('h2', { id: 'match-title', class: 'break-words' }, track.title), el('p', { class: 'text-ink-soft' }, track.artist), el('p', {}, statusBadge(track)), help ? el('p', { class: 'max-w-[68ch] text-base' }, help) : null),
+          close,
+        ),
         el(
           'section',
           { 'aria-labelledby': 'original-heading', class: 'flex flex-col gap-2' },
@@ -157,7 +163,7 @@ export function openMatchDetails(initial: Track, { projectId, onChange }: Option
         ),
         downloadSection(),
         status,
-        el('div', { class: 'flex flex-wrap gap-4' }, unavailable, track.matchManual ? undo : null, close),
+        el('div', { class: 'flex flex-wrap gap-3' }, unavailable, track.matchManual ? undo : null),
       ),
     );
   }
