@@ -23,6 +23,34 @@ export interface Track {
   bestCandidate: { title: string; artist: string; score: number; sourceUrl: string } | null;
   /** YouTube source and download outcome. Null until downloads have been run for this track. */
   download: TrackDownload | null;
+  /** BPM, beat grid and key of the downloaded file. Null until it has been analyzed. */
+  analysis: TrackAnalysis | null;
+}
+
+/** As returned by the analyzer helper (analyzer/audio_analyzer/analyze.py). Confidences are 0–1. */
+export interface AnalysisResult {
+  analyzerVersion: number;
+  durationSec: number;
+  /** Constant tempo across the track, to 2 decimals. */
+  bpm: number;
+  bpmConfidence: number;
+  /** Constant grid: beat n is at firstBeatSec + n * 60 / bpm; bars start at firstDownbeatSec. */
+  grid: { firstBeatSec: number; firstDownbeatSec: number; beatsPerBar: number; downbeatConfidence: number };
+  /** ID3 TKEY spelling, e.g. "F#m". */
+  key: string;
+  /** e.g. "11A". */
+  camelot: string;
+  keyConfidence: number;
+  /** The grid or key is uncertain; the user should check by ear. */
+  lowConfidence: boolean;
+}
+
+export interface TrackAnalysis {
+  status: 'done' | 'failed';
+  result: AnalysisResult | null;
+  /** TBPM and TKEY were saved in the file (MP3 only). */
+  tagsWritten: boolean;
+  message: string | null;
 }
 
 /** done: audio saved. needs-review: a video was found but scored too low to download without the user. */
@@ -76,6 +104,8 @@ export interface MatchProgress {
 
 /** Same shape as matching progress; track is the row that just finished downloading. */
 export type DownloadProgress = MatchProgress;
+/** Same shape as matching progress; track is the row that was just analyzed. */
+export type AnalysisProgress = MatchProgress;
 
 /** Installed versions, or null when the tool could not be run. */
 export interface ToolCheck {
@@ -134,6 +164,13 @@ export interface Api {
     reveal(trackId: number): Promise<void>;
     checkTools(): Promise<ToolCheck>;
     onProgress(listener: (progress: DownloadProgress) => void): () => void;
+  };
+  analysis: {
+    /** Analyzes downloaded tracks that are new, changed or failed. Resolves with how many it will analyze. */
+    start(projectId: number): Promise<number>;
+    cancel(projectId: number): Promise<void>;
+    current(projectId: number): Promise<AnalysisProgress | null>;
+    onProgress(listener: (progress: AnalysisProgress) => void): () => void;
   };
   settings: {
     get(): Promise<Settings>;

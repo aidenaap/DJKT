@@ -16,6 +16,7 @@ import {
 } from '../../shared/validation/schemas';
 import { parsePlaylistFile, previewPlaylistFile } from '../../core/playlist/import-file';
 import { ImportError } from '../../core/playlist/types';
+import type { createAnalysisRunner } from '../../core/analysis/analysis-runner';
 import type { createDownloadRunner } from '../../core/downloads/download-runner';
 import { checkTools, toolPaths } from '../../core/downloads/yt-dlp';
 import type { createMatchRunner } from '../../core/matching/match-runner';
@@ -34,6 +35,7 @@ interface Deps {
   runner: ReturnType<typeof createMatchRunner>;
   downloads: ReturnType<typeof createDownloadsRepository>;
   downloadRunner: ReturnType<typeof createDownloadRunner>;
+  analysisRunner: ReturnType<typeof createAnalysisRunner>;
 }
 
 /** Registers a handler that rejects untrusted senders and invalid input before running. */
@@ -54,7 +56,7 @@ function handle<S extends z.ZodType, R>(
   });
 }
 
-export function registerIpcHandlers({ projects, settings, tracks, matches, runner, downloads, downloadRunner }: Deps): void {
+export function registerIpcHandlers({ projects, settings, tracks, matches, runner, downloads, downloadRunner, analysisRunner }: Deps): void {
   const none = z.undefined(); // channels that take no input
 
   handle(IPC.projectsList, none, () => projects.list());
@@ -91,6 +93,9 @@ export function registerIpcHandlers({ projects, settings, tracks, matches, runne
     if (!file || !existsSync(file)) throw new Error('The file has been moved or deleted.');
     shell.showItemInFolder(file);
   });
+  handle(IPC.analysisStart, projectIdSchema, (projectId) => analysisRunner.start(projectId));
+  handle(IPC.analysisCancel, projectIdSchema, (projectId) => analysisRunner.cancel(projectId));
+  handle(IPC.analysisCurrent, projectIdSchema, (projectId) => analysisRunner.current(projectId));
   handle(IPC.toolsCheck, none, () => checkTools(toolPaths(settings.get().toolsFolder)));
 
   handle(IPC.settingsGet, none, () => settings.get());

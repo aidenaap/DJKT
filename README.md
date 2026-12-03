@@ -17,7 +17,8 @@ rights to what you download.
 | `npm run dev` | Run the app with hot reload |
 | `npm test` | Unit tests (Vitest) |
 | `npm run typecheck` | Type-check main, preload and renderer |
-| `npm run dist:win` | Build the NSIS installer into `dist/` |
+| `npm run build:analyzer` | Build the audio analyzer exe (needs Python 3.13 x64) |
+| `npm run dist:win` | Build the analyzer, then the NSIS installer into `dist/` |
 
 ## Layout
 
@@ -25,7 +26,9 @@ rights to what you download.
 - `src/preload` – the narrow `window.api` bridge
 - `src/renderer` – UI (TypeScript + Tailwind, no framework)
 - `src/core/playlist` – playlist file import: format detection, CSV parser, per-source importers
-- `src/core/downloads` – yt-dlp wrapper (search, MP3 download, tool check) and the background download runner
+- `analyzer` – Python audio analyzer (librosa): BPM, beat grid, downbeat and key; bundled as a PyInstaller exe
+- `src/core/analysis` – analyzer process client, background analysis runner, ID3 tag writer
+- `src/core/downloads` – yt-dlp wrapper (search, audio download, tool check) and the background download runner
 - `src/core/matching` – query variations, version detection, candidate scoring, the background match runner
 - `src/core/providers/search` – search provider interface, the MusicBrainz adapter and the YouTube (yt-dlp search) adapter
 - `src/core/storage` – SQLite database, migrations, repositories
@@ -47,11 +50,41 @@ Off by default. Turn on in Settings › YouTube downloads, and choose a library 
    or put `yt-dlp.exe` and `ffmpeg.exe` in one folder and choose it in Settings. Use **Check tools** to confirm.
 2. In a project, select **Download N tracks**. Each track's playlist title, artist and duration are searched on YouTube
    (`ytsearch`, no API key) and the results are scored by the same matcher as MusicBrainz.
-3. High and review matches are saved as `<library>/<project>/<Artist> - <Title>.mp3`. Lower matches are marked
+3. High and review matches are saved as `<library>/<project>/<Artist> - <Title>.mp3` (or `.m4a`). Lower matches are marked
    **Check source**; open the track to watch the video and download it yourself.
+
+Audio format (Settings): **MP3 320 kbps** (default, `--audio-quality 320K`, works in every DJ app) or **M4A original**
+(YouTube's AAC stream copied with no re-encode). YouTube streams are about 128–160 kbps, so 320 kbps MP3 is the
+maximum setting but cannot add detail the source lacks.
 
 Keep yt-dlp current (`yt-dlp -U` or `winget upgrade yt-dlp.yt-dlp`); YouTube changes often break old versions.
 Only download audio you have the right to use.
+
+## BPM and key analysis
+
+Select **Analyze N tracks** in a project (card 03). Each downloaded file is analyzed on your PC by `analyzer/`, a
+long-lived Python helper the app starts once and keeps running. It analyzes up to 4 tracks in parallel (one per CPU
+core, leaving one free).
+
+- **BPM and grid:** onset envelope at 22.05 kHz mono, best tempo in 78–180 BPM, then refined over the whole track with
+  a zoom FFT of the envelope and its harmonics (about ±0.01 BPM on steady tracks). The beat phase comes from the kick
+  and bass band, and the downbeat (4/4) from where kicks and chord changes land. Confidence is how well 20-second parts
+  of the track agree on the grid.
+- **Key:** CQT chroma against Krumhansl–Kessler and Temperley profiles; shown as the key name and its Camelot code.
+  Confidence is the margin over the best key that would clash (relative keys and fifths don't count against it).
+- **Output:** results are stored in the app database; MP3s also get ID3 `TBPM` (whole number, per the ID3 spec) and
+  `TKEY` (e.g. `F#m`). Uncertain tracks show **Check**. Unchanged files are not analyzed again; bump
+  `ANALYZER_VERSION` in `analyzer/audio_analyzer/__init__.py` when results change.
+
+MP3, WAV, FLAC, AIFF and OGG are decoded with libsndfile; M4A needs ffmpeg (Settings › Download tools).
+Half/double tempo is ambiguous for some genres (85 vs 170 BPM); the grid is constant, so live or tempo-changing tracks
+are flagged rather than followed.
+
+Development: `powershell -File analyzer/build.ps1` creates `analyzer/.venv`, runs the analyzer tests and builds the
+exe; `npm run dev` then runs `analyzer/main.py` with that venv. To check against your own tracks with known values:
+`analyzer/.venv/Scripts/python analyzer/tests/validate.py known.csv` (columns `path,bpm,key`).
+
+Licenses: see `THIRD_PARTY_NOTICES.md`. Only permissive or LGPL libraries are used (no Essentia, aubio or madmom).
 
 ## Troubleshooting
 

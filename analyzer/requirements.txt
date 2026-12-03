@@ -1,0 +1,9 @@
+# Runtime: all permissive (ISC/BSD/MIT) except libsndfile and libsoxr (LGPL-2.1, shipped as separate DLLs).
+librosa==1.0.1
+soundfile==0.14.0
+soxr==1.2.0
+numpy==2.5.5
+scipy==1.18.1
+numba==0.68.1
+# Build only
+pyinstaller==6.22.3

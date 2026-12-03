@@ -118,6 +118,31 @@ export function openMatchDetails(initial: Track, { projectId, onChange }: Option
     );
   }
 
+  function analysisSection(): HTMLElement | null {
+    const a = track.analysis;
+    if (!a) return null;
+    const r = a.result;
+    const seconds = (s: number) => `${s.toFixed(3)} s`;
+    const percent = (c: number) => `${Math.round(c * 100)}%`;
+    return el(
+      'section',
+      { 'aria-labelledby': 'analysis-heading-details', class: 'flex flex-col gap-3' },
+      el('h3', { id: 'analysis-heading-details', class: 'font-condensed text-xl font-bold' }, 'BPM and key'),
+      r
+        ? el(
+            'dl',
+            { class: 'meta-list' },
+            el('dt', {}, 'BPM'), el('dd', { class: 'tabular-nums' }, `${r.bpm.toFixed(2)} · grid confidence ${percent(r.bpmConfidence)}`),
+            el('dt', {}, 'Key'), el('dd', { class: 'tabular-nums' }, `${r.key} (${r.camelot}) · confidence ${percent(r.keyConfidence)}`),
+            el('dt', {}, 'First beat'), el('dd', { class: 'tabular-nums' }, seconds(r.grid.firstBeatSec)),
+            el('dt', {}, 'First downbeat'), el('dd', { class: 'tabular-nums' }, `${seconds(r.grid.firstDownbeatSec)} · confidence ${percent(r.grid.downbeatConfidence)}`),
+            el('dt', {}, 'File tags'), el('dd', {}, a.tagsWritten ? 'BPM and key saved in the MP3' : 'Not written; only MP3 tags are supported'),
+          )
+        : el('p', { class: 'max-w-[68ch]' }, a.message ?? 'Analysis failed.'),
+      r?.lowConfidence ? el('p', { class: 'max-w-[68ch] font-semibold' }, 'The analyzer is unsure of this track’s tempo, beat grid or key. Check it by ear before relying on it.') : null,
+    );
+  }
+
   async function render(): Promise<void> {
     const candidates = await window.api.matching.candidates(track.id);
     const unavailable = el('button', { type: 'button', class: 'btn btn-secondary btn-sm' }, 'Mark as unavailable');
@@ -162,6 +187,7 @@ export function openMatchDetails(initial: Track, { projectId, onChange }: Option
             : el('p', { class: 'text-ink-soft' }, 'No candidates stored for this track.'),
         ),
         downloadSection(),
+        analysisSection(),
         status,
         el('div', { class: 'flex flex-wrap gap-3' }, unavailable, track.matchManual ? undo : null),
       ),

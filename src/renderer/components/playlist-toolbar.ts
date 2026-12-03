@@ -10,6 +10,8 @@ const SORT_LABELS: Record<SortKey, string> = {
   artist: 'Artist',
   album: 'Album',
   durationMs: 'Duration',
+  bpm: 'BPM',
+  key: 'Key (Camelot)',
   matchStatus: 'Match status',
   score: 'Score',
 };

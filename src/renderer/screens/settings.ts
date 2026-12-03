@@ -59,6 +59,22 @@ export async function renderSettings(root: HTMLElement): Promise<void> {
   const downloadsToggle = el('input', { type: 'checkbox', role: 'switch', id: 'youtube-downloads', name: 'youtubeDownloads', class: 'switch-input', 'aria-describedby': 'rights-notice' });
   downloadsToggle.checked = settings.youtubeDownloads;
 
+  const formatOptions = (
+    [
+      ['mp3-320', 'MP3, 320 kbps (max)', 'Plays in every DJ app. Re-encoded from YouTube’s stream, so it cannot sound better than the source.'],
+      ['m4a', 'M4A, original (no re-encode)', 'YouTube’s AAC stream copied as-is. Smaller, with no extra quality loss.'],
+    ] as const
+  ).map(([value, label, hint]) => {
+    const radio = el('input', { type: 'radio', name: 'audioFormat', id: `format-${value}`, value, 'aria-describedby': `format-${value}-hint` });
+    radio.checked = settings.audioFormat === value;
+    return el(
+      'div',
+      { class: 'flex items-start gap-2' },
+      radio,
+      el('div', {}, el('label', { for: `format-${value}` }, label), el('p', { id: `format-${value}-hint`, class: 'text-base text-ink-soft' }, hint)),
+    );
+  });
+
   const toolsText = el('p', { id: 'tools-folder', class: 'break-all tabular-nums' });
   const toolsStatus = el('p', { role: 'status', 'aria-live': 'polite', class: 'font-semibold' });
   const usePath = el('button', { type: 'button', class: 'btn btn-secondary btn-sm' }, 'Use system PATH');
@@ -126,6 +142,7 @@ export async function renderSettings(root: HTMLElement): Promise<void> {
         'Find and download audio from YouTube',
       ),
       el('p', { id: 'rights-notice', class: 'font-semibold' }, RIGHTS_NOTICE),
+      el('fieldset', { class: 'flex flex-col gap-3' }, el('legend', { class: 'mb-1 font-condensed font-semibold' }, 'Audio format'), ...formatOptions),
       el(
         'p',
         { class: 'text-base text-ink-soft' },
@@ -157,6 +174,7 @@ export async function renderSettings(root: HTMLElement): Promise<void> {
       highConfidenceThreshold: fields.highConfidenceThreshold.input.valueAsNumber,
       reviewThreshold: fields.reviewThreshold.input.valueAsNumber,
       youtubeDownloads: downloadsToggle.checked,
+      audioFormat: (form.querySelector<HTMLInputElement>('input[name="audioFormat"]:checked')?.value ?? 'mp3-320') as Settings['audioFormat'],
     };
     try {
       settings = await window.api.settings.update(patch);

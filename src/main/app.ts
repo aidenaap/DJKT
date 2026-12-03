@@ -1,11 +1,16 @@
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, BrowserWindow, nativeTheme } from 'electron';
+import { createAnalysisRunner } from '../core/analysis/analysis-runner';
+import { createAnalyzer, type AnalyzerCommand } from '../core/analysis/analyzer';
+import { writeTags } from '../core/analysis/tags';
 import { createDownloadRunner } from '../core/downloads/download-runner';
 import { downloadAudio, safeFileName, toolPaths } from '../core/downloads/yt-dlp';
 import { createMatchRunner } from '../core/matching/match-runner';
 import { createMusicBrainzProvider } from '../core/providers/search/musicbrainz';
 import { createYouTubeProvider } from '../core/providers/search/youtube';
 import { openDatabase } from '../core/storage/database';
+import { createAnalysisRepository } from '../core/storage/repositories/analysis';
 import { createDownloadsRepository } from '../core/storage/repositories/downloads';
 import { createMatchesRepository } from '../core/storage/repositories/matches';
 import { createProjectsRepository } from '../core/storage/repositories/projects';
@@ -17,6 +22,14 @@ import { hardenApp } from './security/harden';
 import { createMainWindow } from './windows/main-window';
 
 if (!app.requestSingleInstanceLock()) app.quit();
+
+/** Packaged: the PyInstaller build in resources/analyzer. Development: analyzer/main.py, with analyzer/.venv if it exists. */
+function analyzerCommand(): AnalyzerCommand {
+  if (app.isPackaged) return { bin: join(process.resourcesPath, 'analyzer', 'audio-analyzer.exe'), args: [] };
+  const root = app.getAppPath();
+  const venv = join(root, 'analyzer', '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+  return { bin: existsSync(venv) ? venv : 'python', args: [join(root, 'analyzer', 'main.py')] };
+}
 
 hardenApp();
 
@@ -56,13 +69,23 @@ app.whenReady().then(() => {
       if (!library) throw new Error('Choose a base library folder in Settings first.');
       return join(library, safeFileName(projects.get(projectId)?.name ?? 'Playlist'));
     },
-    download: (videoId, folder, fileStem, signal) => downloadAudio(tools(), videoId, folder, fileStem, signal),
+    download: (videoId, folder, fileStem, signal) => downloadAudio(tools(), settings.get().audioFormat, videoId, folder, fileStem, signal),
     onProgress: (progress) => {
       for (const win of BrowserWindow.getAllWindows()) win.webContents.send(IPC.downloadProgress, progress);
     },
   });
 
-  registerIpcHandlers({ projects, settings, tracks, matches, runner, downloads, downloadRunner });
+  const analyzer = createAnalyzer(analyzerCommand);
+  const analysisRunner = createAnalysisRunner({
+    analysis: createAnalysisRepository(db, tracks),
+    analyzer: { ready: analyzer.ready, analyze: (filePath) => analyzer.analyze(filePath, tools().ffmpeg) },
+    writeTags,
+    onProgress: (progress) => {
+      for (const win of BrowserWindow.getAllWindows()) win.webContents.send(IPC.analysisProgress, progress);
+    },
+  });
+
+  registerIpcHandlers({ projects, settings, tracks, matches, runner, downloads, downloadRunner, analysisRunner });
   let mainWindow = createMainWindow();
 
   app.on('second-instance', () => {
@@ -72,7 +95,10 @@ app.whenReady().then(() => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) mainWindow = createMainWindow();
   });
-  app.on('will-quit', () => db.close());
+  app.on('will-quit', () => {
+    analyzer.stop();
+    db.close();
+  });
 });
 
 app.on('window-all-closed', () => {

@@ -21,6 +21,11 @@ export const IPC = {
   downloadReveal: 'download:reveal',
   /** Main → renderer event. */
   downloadProgress: 'download:progress',
+  analysisStart: 'analysis:start',
+  analysisCancel: 'analysis:cancel',
+  analysisCurrent: 'analysis:current',
+  /** Main → renderer event. */
+  analysisProgress: 'analysis:progress',
   toolsCheck: 'tools:check',
   settingsGet: 'settings:get',
   settingsUpdate: 'settings:update',

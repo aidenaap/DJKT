@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from '../shared/constants/ipc-channels';
-import type { Api, DownloadProgress, MatchProgress } from '../shared/types/api';
+import type { AnalysisProgress, Api, DownloadProgress, MatchProgress } from '../shared/types/api';
 
 // Narrow, typed bridge. The renderer never receives ipcRenderer itself.
 const api: Api = {
@@ -42,6 +42,16 @@ const api: Api = {
       const wrapped = (_event: Electron.IpcRendererEvent, progress: DownloadProgress) => listener(progress);
       ipcRenderer.on(IPC.downloadProgress, wrapped);
       return () => ipcRenderer.removeListener(IPC.downloadProgress, wrapped);
+    },
+  },
+  analysis: {
+    start: (projectId) => ipcRenderer.invoke(IPC.analysisStart, projectId),
+    cancel: (projectId) => ipcRenderer.invoke(IPC.analysisCancel, projectId),
+    current: (projectId) => ipcRenderer.invoke(IPC.analysisCurrent, projectId),
+    onProgress: (listener) => {
+      const wrapped = (_event: Electron.IpcRendererEvent, progress: AnalysisProgress) => listener(progress);
+      ipcRenderer.on(IPC.analysisProgress, wrapped);
+      return () => ipcRenderer.removeListener(IPC.analysisProgress, wrapped);
     },
   },
   settings: {

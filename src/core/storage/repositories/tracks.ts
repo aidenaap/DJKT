@@ -1,6 +1,6 @@
 import type { Database } from '../database';
 import type { ImportedTrack } from '../../playlist/types';
-import type { DownloadStatus, MatchStatus, SourceType, Track } from '../../../shared/types/api';
+import type { DownloadStatus, MatchStatus, SourceType, Track, TrackAnalysis } from '../../../shared/types/api';
 
 interface TrackRow {
   id: number;
@@ -26,6 +26,10 @@ interface TrackRow {
   d_url: string | null;
   d_file: string | null;
   d_message: string | null;
+  a_status: TrackAnalysis['status'] | null;
+  a_result: string | null;
+  a_tags: number | null;
+  a_message: string | null;
 }
 
 const toTrack = (r: TrackRow): Track => ({
@@ -53,15 +57,21 @@ const toTrack = (r: TrackRow): Track => ({
           filePath: r.d_file,
           message: r.d_message,
         },
+  analysis:
+    r.a_status === null
+      ? null
+      : { status: r.a_status, result: r.a_result === null ? null : JSON.parse(r.a_result), tagsWritten: r.a_tags === 1, message: r.a_message },
 });
 
 const SELECT_TRACK = `
   SELECT t.id, t.position, t.title, t.artist, t.album, t.duration_ms, t.isrc, t.match_status, t.match_manual, t.match_message,
          c.title AS c_title, c.artist AS c_artist, c.score AS c_score, c.source_url AS c_url,
          d.status AS d_status, d.title AS d_title, d.artist AS d_artist, d.duration_ms AS d_duration, d.score AS d_score,
-         d.score_reasons_json AS d_reasons, d.source_url AS d_url, d.file_path AS d_file, d.message AS d_message
+         d.score_reasons_json AS d_reasons, d.source_url AS d_url, d.file_path AS d_file, d.message AS d_message,
+         a.status AS a_status, a.result_json AS a_result, a.tags_written AS a_tags, a.message AS a_message
   FROM tracks t LEFT JOIN candidates c ON c.id = t.selected_candidate_id
-  LEFT JOIN audio_downloads d ON d.track_id = t.id`;
+  LEFT JOIN audio_downloads d ON d.track_id = t.id
+  LEFT JOIN track_analysis a ON a.track_id = t.id`;
 
 export function createTracksRepository(db: Database) {
   function listByProject(projectId: number): Track[] {

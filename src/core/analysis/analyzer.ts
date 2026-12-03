@@ -1,0 +1,133 @@
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import type { AnalysisResult } from '../../shared/types/api';
+import { ToolError } from '../downloads/yt-dlp';
+
+/** How to start the helper: the bundled exe, or Python running analyzer/main.py in development. */
+export interface AnalyzerCommand {
+  bin: string;
+  args: string[];
+}
+
+export interface AnalyzerInfo {
+  version: number;
+  /** Tracks it analyzes at once. */
+  workers: number;
+}
+
+/** A track this slow means the helper is stuck; it is restarted. */
+const TRACK_TIMEOUT_MS = 300_000;
+const START_TIMEOUT_MS = 60_000;
+
+/** One stdout line: the start-up notice, or a reply to request `id`. */
+interface Message {
+  ready?: boolean;
+  version?: number;
+  workers?: number;
+  id?: number;
+  ok?: boolean;
+  result?: AnalysisResult;
+  error?: string;
+}
+
+/**
+ * The long-lived Python analyzer (librosa). Started on first use and kept running, so its start-up cost is paid once;
+ * it analyzes `workers` tracks in parallel. Restarted on the next request if it exits.
+ */
+export function createAnalyzer(command: () => AnalyzerCommand) {
+  let child: ChildProcessWithoutNullStreams | null = null;
+  let info: Promise<AnalyzerInfo> | null = null;
+  let nextId = 1;
+  const pending = new Map<number, { resolve: (r: AnalysisResult) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>();
+
+  function failAll(error: Error): void {
+    for (const p of pending.values()) {
+      clearTimeout(p.timer);
+      p.reject(error);
+    }
+    pending.clear();
+  }
+
+  function start(): Promise<AnalyzerInfo> {
+    const { bin, args } = command();
+    const proc = spawn(bin, args, { windowsHide: true });
+    child = proc;
+    let stderr = '';
+    proc.stderr.setEncoding('utf8').on('data', (d: string) => (stderr = (stderr + d).slice(-2000)));
+    return new Promise<AnalyzerInfo>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        proc.kill();
+        reject(new ToolError('The audio analyzer took too long to start.'));
+      }, START_TIMEOUT_MS);
+      createInterface({ input: proc.stdout }).on('line', (line) => {
+        let message: Message;
+        try {
+          message = JSON.parse(line);
+        } catch {
+          return; // not a reply
+        }
+        if (message.ready) {
+          clearTimeout(timer);
+          return resolve({ version: message.version ?? 0, workers: Math.max(1, message.workers ?? 1) });
+        }
+        const waiting = message.id === undefined ? undefined : pending.get(message.id);
+        if (!waiting || message.id === undefined) return;
+        pending.delete(message.id);
+        clearTimeout(waiting.timer);
+        if (message.ok && message.result) waiting.resolve(message.result);
+        else waiting.reject(new ToolError(message.error ?? 'Analysis failed.'));
+      });
+      proc.on('error', (error: NodeJS.ErrnoException) => {
+        clearTimeout(timer);
+        reject(new ToolError(error.code === 'ENOENT' ? 'The audio analyzer is missing. Reinstall the app.' : `The audio analyzer could not start. ${error.message}`));
+      });
+      proc.on('close', (code) => {
+        clearTimeout(timer);
+        if (child === proc) {
+          child = null;
+          info = null;
+        }
+        const detail = stderr.trim().split(/\r?\n/).pop() ?? '';
+        const error = new ToolError(`The audio analyzer stopped (code ${code}). ${detail}`.trim());
+        reject(error);
+        failAll(error);
+      });
+    });
+  }
+
+  function ready(): Promise<AnalyzerInfo> {
+    info ??= start().catch((error: unknown) => {
+      info = null;
+      throw error;
+    });
+    return info;
+  }
+
+  return {
+    ready,
+
+    /** ffmpeg: used only for formats libsndfile cannot read, such as M4A. */
+    async analyze(filePath: string, ffmpeg: string): Promise<AnalysisResult> {
+      await ready();
+      const proc = child!;
+      const id = nextId++;
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          pending.delete(id);
+          reject(new ToolError('Analysis took too long, so the analyzer was restarted.'));
+          proc.kill();
+        }, TRACK_TIMEOUT_MS);
+        pending.set(id, { resolve, reject, timer });
+        proc.stdin.write(`${JSON.stringify({ id, path: filePath, ffmpeg })}\n`);
+      });
+    },
+
+    /** Closing stdin lets the helper exit by itself; it is killed if it does not. */
+    stop(): void {
+      const proc = child;
+      if (!proc) return;
+      proc.stdin.end();
+      setTimeout(() => proc.kill(), 2000).unref();
+    },
+  };
+}

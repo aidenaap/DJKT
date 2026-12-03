@@ -4,7 +4,7 @@ import { MATCH_STATUS_LABELS } from '../../shared/constants/match-status';
 import { el } from './dom';
 import { icon } from './icons';
 
-export type SortKey = 'position' | 'title' | 'artist' | 'album' | 'durationMs' | 'matchStatus' | 'score';
+export type SortKey = 'position' | 'title' | 'artist' | 'album' | 'durationMs' | 'bpm' | 'key' | 'matchStatus' | 'score';
 export type StatusFilter = MatchStatus | 'all';
 /** 'none': no download record yet. */
 export type AudioFilter = DownloadStatus | 'none' | 'all';
@@ -20,6 +20,8 @@ const COLUMNS: { label: string; sort?: SortKey; numeric?: boolean; wide?: boolea
   { label: 'Track', sort: 'title' },
   { label: 'Album', sort: 'album', wide: true },
   { label: 'Duration', sort: 'durationMs', numeric: true, wide: true },
+  { label: 'BPM', sort: 'bpm', numeric: true },
+  { label: 'Key', sort: 'key' },
   { label: 'Match', sort: 'matchStatus' },
   { label: 'Best match', wide: true },
   { label: 'Score', sort: 'score', numeric: true },
@@ -44,7 +46,13 @@ export const statusBadge = (t: Track) => el('span', { class: 'status-badge', 'da
 
 const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
+/** Camelot order: 1A, 1B, 2A … 12B, so compatible keys sort together. */
+const camelotRank = (code: string) => Number.parseInt(code, 10) * 2 + (code.endsWith('B') ? 1 : 0);
+
 function value(t: Track, key: SortKey): string | number | null {
+  const result = t.analysis?.result;
+  if (key === 'bpm') return result?.bpm ?? null;
+  if (key === 'key') return result ? camelotRank(result.camelot) : null;
   if (key === 'score') return t.bestCandidate?.score ?? null;
   if (key === 'matchStatus') return statusLabel(t);
   return t[key];
@@ -65,6 +73,18 @@ function matches(t: Track, { query, match, audio }: TableView): boolean {
   if (audio !== 'all' && (t.download?.status ?? 'none') !== audio) return false;
   const q = query.trim().toLocaleLowerCase();
   return !q || [t.title, t.artist, t.album, t.isrc].some((v) => v?.toLocaleLowerCase().includes(q));
+}
+
+/** Camelot code and key name, with a flag when the analyzer was unsure of the grid or key. */
+function keyCell(t: Track): Node {
+  const result = t.analysis?.result;
+  if (!result) return unknown();
+  return el(
+    'div',
+    { class: 'track-text' },
+    el('span', { class: 'whitespace-nowrap tabular-nums' }, `${result.camelot} · ${result.key}`),
+    result.lowConfidence ? el('span', { class: 'track-sub', title: 'The analyzer is unsure of this track’s BPM, beat grid or key. Check it by ear.' }, 'Check') : null,
+  );
 }
 
 /** Title over a muted second line, both truncated with the full value on hover. */
@@ -120,6 +140,8 @@ export function createTrackTable(initial: Track[], { onOpen, onRender }: Options
       el('th', { scope: 'row' }, el('div', { class: 'track-cell' }, el('span', { class: 'art' }, icon('music')), twoLine(open, t.artist))),
       el('td', { class: 'col-wide' }, t.album ? el('span', { class: 'track-sub line-clamp-2', title: t.album }, t.album) : unknown()),
       el('td', { class: 'num col-wide' }, t.durationMs === null ? unknown() : formatDuration(t.durationMs)),
+      el('td', { class: 'num' }, t.analysis?.result ? t.analysis.result.bpm.toFixed(2) : unknown()),
+      el('td', {}, keyCell(t)),
       el('td', {}, searching ? el('span', { class: 'status-badge', 'data-status': 'searching' }, 'Searching…') : statusBadge(t)),
       el('td', { class: 'col-wide' }, best ? twoLine(el('span', { class: 'truncate', title: best.title }, best.title), best.artist) : unknown()),
       el('td', { class: 'num' }, best ? String(best.score) : unknown()),

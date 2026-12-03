@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { ToolCheck } from '../../shared/types/api';
+import type { AudioFormat } from '../../shared/validation/schemas';
 
 /** yt-dlp and ffmpeg from a chosen folder, or from the system PATH when no folder is set. */
 export interface ToolPaths {
@@ -81,11 +82,28 @@ export function safeFileName(text: string): string {
 }
 
 /**
- * Saves a YouTube video's audio as <folder>/<fileStem>.mp3 and returns that path. An existing file is reused,
+ * mp3-320: constant 320 kbps MP3, the highest MP3 setting and the most compatible with DJ software.
+ * m4a: YouTube's AAC stream copied as-is, with no re-encode. Falls back to the best stream converted to M4A.
+ */
+const AUDIO_ARGS: Record<AudioFormat, { ext: string; args: string[] }> = {
+  'mp3-320': { ext: 'mp3', args: ['-f', 'bestaudio/best', '-x', '--audio-format', 'mp3', '--audio-quality', '320K'] },
+  m4a: { ext: 'm4a', args: ['-f', 'bestaudio[ext=m4a]/bestaudio/best', '-x', '--audio-format', 'm4a'] },
+};
+
+/**
+ * Saves a YouTube video's audio as <folder>/<fileStem>.<ext> and returns that path. An existing file is reused,
  * so a re-run links it instead of downloading again.
  */
-export async function downloadAudio(paths: ToolPaths, videoId: string, folder: string, fileStem: string, signal: AbortSignal): Promise<string> {
-  const target = join(folder, `${fileStem}.mp3`);
+export async function downloadAudio(
+  paths: ToolPaths,
+  format: AudioFormat,
+  videoId: string,
+  folder: string,
+  fileStem: string,
+  signal: AbortSignal,
+): Promise<string> {
+  const { ext, args } = AUDIO_ARGS[format];
+  const target = join(folder, `${fileStem}.${ext}`);
   if (existsSync(target)) return target;
   mkdirSync(folder, { recursive: true });
   await runTool(
@@ -95,8 +113,7 @@ export async function downloadAudio(paths: ToolPaths, videoId: string, folder: s
       '--no-playlist',
       '--no-warnings',
       '--no-progress',
-      '-f', 'bestaudio/best',
-      '-x', '--audio-format', 'mp3', '--audio-quality', '0',
+      ...args,
       ...(paths.ffmpegFolder ? ['--ffmpeg-location', paths.ffmpegFolder] : []),
       // "%" starts a field in yt-dlp output templates, so literal ones are doubled.
       '-o', `${join(folder, fileStem).replace(/%/g, '%%')}.%(ext)s`,
@@ -104,7 +121,7 @@ export async function downloadAudio(paths: ToolPaths, videoId: string, folder: s
     ],
     signal,
   );
-  if (!existsSync(target)) throw new ToolError('yt-dlp finished but no MP3 was saved. Check that ffmpeg is set up in Settings.');
+  if (!existsSync(target)) throw new ToolError(`yt-dlp finished but no ${ext.toUpperCase()} was saved. Check that ffmpeg is set up in Settings.`);
   return target;
 }
 

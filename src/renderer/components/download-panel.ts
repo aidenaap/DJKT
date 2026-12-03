@@ -54,7 +54,7 @@ export function createDownloadPanel({ projectId, tracks, onTrack, onCurrent }: O
     el(
       'p',
       { class: 'panel-text' },
-      'Finds the best YouTube video for each track with the same scoring as matching, then saves its audio as an MP3 in this project\'s subfolder of your base library folder. Tracks below the review score are not downloaded; open a track to check its video and download it yourself.',
+      'Finds the best YouTube video for each track with the same scoring as matching, then saves its audio in this project\'s subfolder of your base library folder, in the format chosen in Settings. Tracks below the review score are not downloaded; open a track to check its video and download it yourself.',
     ),
     el('p', { class: 'notice' }, RIGHTS_NOTICE),
     el('div', { class: 'flex flex-col gap-2' }, count, bar),

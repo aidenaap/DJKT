@@ -1,4 +1,5 @@
 import type { Track } from '../../shared/types/api';
+import { createAnalysisPanel } from '../components/analysis-panel';
 import { el } from '../components/dom';
 import { createDownloadPanel, downloadsOffCard } from '../components/download-panel';
 import { createImportPanel } from '../components/import-panel';
@@ -38,6 +39,7 @@ export async function renderProject(root: HTMLElement, id: number): Promise<void
     toolbar.refresh();
     matchPanel.refresh();
     downloadPanel?.refresh();
+    analysisPanel.refresh();
     updateMeta();
   };
   const replaceTrack = (next: Track) => {
@@ -59,7 +61,8 @@ export async function renderProject(root: HTMLElement, id: number): Promise<void
   const downloadPanel = youtubeDownloads
     ? createDownloadPanel({ projectId: id, tracks: () => tracks, onTrack: replaceTrack, onCurrent: (trackId) => table.setDownloading(trackId) })
     : null;
-  const processing = el('div', { class: 'grid gap-4 xl:grid-cols-2' }, matchPanel.element, downloadPanel?.element ?? downloadsOffCard());
+  const analysisPanel = createAnalysisPanel({ projectId: id, tracks: () => tracks, onTrack: replaceTrack });
+  const processing = el('div', { class: 'grid gap-4 xl:grid-cols-2' }, matchPanel.element, downloadPanel?.element ?? downloadsOffCard(), analysisPanel.element);
 
   // Header facts, all read from the saved tracks and project.
   const meta = el('dl', { class: 'project-meta' });
@@ -73,6 +76,7 @@ export async function renderProject(root: HTMLElement, id: number): Promise<void
       if (known.length) items.push(['Duration', `${formatDuration(total)}${known.length < tracks.length ? ' (where known)' : ''}`]);
       items.push(['Matched', `${tracks.filter((t) => t.bestCandidate).length.toLocaleString()} of ${n}`]);
       if (youtubeDownloads || tracks.some((t) => t.download)) items.push(['Downloaded', `${tracks.filter((t) => t.download?.status === 'done').length.toLocaleString()} of ${n}`]);
+      if (tracks.some((t) => t.analysis)) items.push(['Analyzed', `${tracks.filter((t) => t.analysis?.status === 'done').length.toLocaleString()} of ${n}`]);
     }
     items.push(['Updated', dateFormat.format(new Date(project!.updatedAt))]);
     meta.replaceChildren(...items.map(([k, v]) => el('div', {}, el('dt', {}, k), el('dd', {}, v))));
