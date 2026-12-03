@@ -1,5 +1,6 @@
 import type { Project } from '../../shared/types/api';
 import { el, errorMessage } from '../components/dom';
+import { refreshProjectNav } from '../components/project-nav';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -33,6 +34,7 @@ export async function renderProjects(root: HTMLElement): Promise<void> {
       error.textContent = '';
       status.textContent = `Created “${project.name}”.`;
       await refresh();
+      void refreshProjectNav();
     } catch (e) {
       input.setAttribute('aria-invalid', 'true');
       error.textContent = errorMessage(e);
@@ -49,6 +51,7 @@ export async function renderProjects(root: HTMLElement): Promise<void> {
       status.textContent = `Could not delete the project: ${errorMessage(e)}`;
     }
     await refresh();
+    void refreshProjectNav();
   }
 
   async function refresh(): Promise<void> {

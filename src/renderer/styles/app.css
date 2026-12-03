@@ -231,6 +231,96 @@
     transform-origin: left;
   }
 
+  /* Projects toggle: a nav pill that opens the project drawer. Lit while any project page is open. */
+  .nav-toggle {
+    width: 100%;
+    text-align: left;
+  }
+  .nav-toggle[data-active] {
+    border-color: color-mix(in srgb, var(--color-ink) 18%, transparent);
+    background: color-mix(in srgb, var(--color-paper) 70%, transparent);
+  }
+  .nav-toggle[data-active] svg {
+    color: var(--color-signal);
+  }
+  .nav-toggle[data-active]::after {
+    transform: scaleX(1);
+    transform-origin: left;
+  }
+  .nav-chevron {
+    margin-left: auto;
+    transition: transform 240ms;
+  }
+  .nav-toggle[aria-expanded='false'] .nav-chevron {
+    transform: rotate(-90deg);
+  }
+
+  /* Drawer slides (row height 0fr to 1fr) and fades together. Hidden links leave the tab order via visibility. */
+  .nav-drawer {
+    display: grid;
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transition:
+      grid-template-rows 260ms ease,
+      opacity 220ms ease;
+  }
+  .nav-toggle[aria-expanded='false'] + .nav-drawer {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      grid-template-rows 260ms ease,
+      opacity 180ms ease,
+      visibility 0s 260ms;
+  }
+  .nav-sublist {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    min-height: 0;
+    max-height: 16rem;
+    overflow-y: auto;
+    padding-left: 1.25rem;
+  }
+  /* Spacing sits inside the clipped list so the closed drawer collapses to zero height. */
+  .nav-sublist > li:first-child {
+    padding-top: 0.5rem;
+  }
+  .nav-sublink {
+    display: block;
+    overflow: hidden;
+    padding: 0.375rem 0.75rem;
+    border-left: 2px solid var(--color-line);
+    color: var(--color-ink-soft);
+    font-size: 1rem;
+    font-stretch: 78%;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition:
+      border-color 180ms,
+      color 180ms;
+  }
+  .nav-sublink:hover {
+    border-color: var(--color-court);
+    color: var(--color-ink);
+  }
+  .nav-sublink[aria-current='page'] {
+    border-color: var(--color-signal);
+    color: var(--color-ink);
+  }
+
+  /* Tutorial: prose capped at 68ch, lists indented past their markers. */
+  .tutorial section > :not(.panel-head) {
+    max-width: 68ch;
+  }
+  .tutorial-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding-left: 1.5rem;
+  }
+
   .text-link {
     text-decoration: underline 2px var(--color-court);
     text-underline-offset: 0.2em;

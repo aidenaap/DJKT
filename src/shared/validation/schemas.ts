@@ -46,6 +46,9 @@ export const downloadStartSchema = z.object({
 
 export const folderPurposeSchema = z.enum(['library', 'tools']);
 
+export const audioFormatSchema = z.enum(['mp3-320', 'm4a']);
+export type AudioFormat = z.infer<typeof audioFormatSchema>;
+
 export type DownloadStart = z.infer<typeof downloadStartSchema>;
 export type FolderPurpose = z.infer<typeof folderPurposeSchema>;
 export type MatchStart = z.infer<typeof matchStartSchema>;
@@ -65,6 +68,7 @@ export const settingsSchema = z
     youtubeDownloads: z.boolean(),
     /** Folder holding yt-dlp.exe and ffmpeg.exe. Null: use the system PATH. */
     toolsFolder: z.string().max(1024).nullable(),
+    audioFormat: audioFormatSchema,
   })
   .refine((s) => s.reviewThreshold < s.highConfidenceThreshold, {
     message: 'Review threshold must be lower than the high-confidence threshold.',
@@ -80,6 +84,7 @@ export const settingsPatchSchema = z
     reviewThreshold: z.number(),
     youtubeDownloads: z.boolean(),
     toolsFolder: z.string().max(1024).nullable(),
+    audioFormat: audioFormatSchema,
   })
   .partial()
   .strict();
@@ -95,4 +100,5 @@ export const DEFAULT_SETTINGS: Settings = {
   reviewThreshold: 70,
   youtubeDownloads: false,
   toolsFolder: null,
+  audioFormat: 'mp3-320',
 };

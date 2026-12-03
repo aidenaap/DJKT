@@ -196,6 +196,13 @@ export function createImportPanel({ projectId, currentCount, onImported }: Optio
       { class: 'max-w-[68ch] text-ink-soft' },
       'Use a Spotify account data export (Playlist1.json from “Download your data”) or a CSV or JSON export from another playlist tool, such as Exportify. No Spotify login or developer account is needed.',
     ),
+    el(
+      'p',
+      { class: 'max-w-[68ch] text-base' },
+      'Need a file? The ',
+      el('a', { href: '#/tutorial', class: 'text-link' }, 'tutorial'),
+      ' shows how to export a Spotify playlist as a CSV in a few minutes.',
+    ),
     zone,
     status,
     step,

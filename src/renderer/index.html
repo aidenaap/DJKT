@@ -22,11 +22,25 @@
         </div>
         <ul class="flex flex-col gap-3">
           <li>
-            <a class="nav-link" href="#/projects">
+            <button type="button" id="projects-toggle" class="nav-link nav-toggle" aria-expanded="true" aria-controls="project-drawer">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true" focusable="false">
                 <path d="M4 6h11M4 11h11M4 16h6M19 17V7" /><circle cx="16.5" cy="17" r="2.5" />
               </svg>
               Projects
+              <svg class="nav-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </button>
+            <div id="project-drawer" class="nav-drawer">
+              <ul id="project-list" class="nav-sublist scrollbar-slim"></ul>
+            </div>
+          </li>
+          <li>
+            <a class="nav-link" href="#/tutorial">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z" />
+              </svg>
+              Tutorial
             </a>
           </li>
           <li>
