@@ -83,9 +83,13 @@ export function createAnalysisPanel({ projectId, tracks, onTrack }: Options) {
       return;
     }
     idle();
-    const check = tracks().filter((t) => t.analysis?.result?.lowConfidence).length;
+    const all = tracks();
+    const check = all.filter((t) => t.analysis?.result?.lowConfidence).length;
+    const failed = all.filter((t) => t.analysis?.status === 'failed');
     const lead = { finished: 'Analysis finished.', cancelled: `Analysis cancelled after ${p.done} of ${p.total} tracks.`, stopped: p.message ?? 'Analysis stopped.' }[p.state];
-    status.textContent = `${lead}${check ? ` ${check.toLocaleString()} to check by ear.` : ''}`;
+    // A stopped run already names the failure; otherwise say how many failed and why the first one did.
+    const failures = failed.length && p.state !== 'stopped' ? ` ${failed.length.toLocaleString()} failed: ${failed[0]!.analysis!.message ?? 'Unknown error.'}` : '';
+    status.textContent = `${lead}${failures}${check ? ` ${check.toLocaleString()} to check by ear.` : ''}`;
   }
 
   start.addEventListener('click', async () => {

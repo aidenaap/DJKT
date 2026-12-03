@@ -7,6 +7,8 @@ import { ToolError } from '../downloads/yt-dlp';
 export interface AnalyzerCommand {
   bin: string;
   args: string[];
+  /** Shown when `bin` cannot be started: how to install or point the app at it. */
+  setupHint: string;
 }
 
 export interface AnalyzerInfo {
@@ -21,6 +23,7 @@ const START_TIMEOUT_MS = 60_000;
 
 /** One stdout line: the start-up notice, or a reply to request `id`. */
 interface Message {
+  /** false: the helper cannot run (missing Python packages); `error` says why. */
   ready?: boolean;
   version?: number;
   workers?: number;
@@ -49,11 +52,15 @@ export function createAnalyzer(command: () => AnalyzerCommand) {
   }
 
   function start(): Promise<AnalyzerInfo> {
-    const { bin, args } = command();
-    const proc = spawn(bin, args, { windowsHide: true });
+    const { bin, args, setupHint } = command();
+    // UTF-8 pipes: Windows Python otherwise reads stdin in the ANSI code page and mangles non-ASCII file paths.
+    const proc = spawn(bin, args, { windowsHide: true, env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' } });
     child = proc;
     let stderr = '';
-    proc.stderr.setEncoding('utf8').on('data', (d: string) => (stderr = (stderr + d).slice(-2000)));
+    proc.stderr.setEncoding('utf8').on('data', (d: string) => {
+      stderr = (stderr + d).slice(-2000);
+      for (const line of d.split(/\r?\n/)) if (line.trim()) console.error(`[analyzer] ${line}`);
+    });
     return new Promise<AnalyzerInfo>((resolve, reject) => {
       const timer = setTimeout(() => {
         proc.kill();
@@ -65,6 +72,10 @@ export function createAnalyzer(command: () => AnalyzerCommand) {
           message = JSON.parse(line);
         } catch {
           return; // not a reply
+        }
+        if (message.ready === false) {
+          clearTimeout(timer);
+          return reject(new ToolError(`${message.error ?? 'The audio analyzer cannot run.'} ${setupHint}`));
         }
         if (message.ready) {
           clearTimeout(timer);
@@ -79,7 +90,8 @@ export function createAnalyzer(command: () => AnalyzerCommand) {
       });
       proc.on('error', (error: NodeJS.ErrnoException) => {
         clearTimeout(timer);
-        reject(new ToolError(error.code === 'ENOENT' ? 'The audio analyzer is missing. Reinstall the app.' : `The audio analyzer could not start. ${error.message}`));
+        console.error(`[analyzer] could not start ${bin}: ${error.message}`);
+        reject(new ToolError(error.code === 'ENOENT' ? `The audio analyzer was not found (${bin}). ${setupHint}` : `The audio analyzer could not start. ${error.message}`));
       });
       proc.on('close', (code) => {
         clearTimeout(timer);
@@ -88,7 +100,8 @@ export function createAnalyzer(command: () => AnalyzerCommand) {
           info = null;
         }
         const detail = stderr.trim().split(/\r?\n/).pop() ?? '';
-        const error = new ToolError(`The audio analyzer stopped (code ${code}). ${detail}`.trim());
+        console.error(`[analyzer] exited with code ${code}`);
+        const error = new ToolError(`The audio analyzer stopped (code ${code}). ${detail} ${code ? setupHint : ''}`.trim());
         reject(error);
         failAll(error);
       });

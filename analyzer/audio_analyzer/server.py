@@ -2,7 +2,7 @@
 
 Request: {"id": 1, "path": "C:/Music/a.mp3", "ffmpeg": "C:/tools/ffmpeg.exe" | null}
 Reply:   {"id": 1, "ok": true, "result": {...}} or {"id": 1, "ok": false, "error": "readable message"}
-On start it prints {"ready": true, "version": N, "workers": N}.
+On start it prints {"ready": true, "version": N, "workers": N}, or {"ready": false, "error": "..."} and exits if it cannot run.
 """
 
 import json
@@ -40,15 +40,32 @@ def _analyze(path: str, ffmpeg: str | None) -> dict:
         return {'ok': False, 'error': f'Could not analyze this file. {type(e).__name__}: {e}'}
 
 
+def _missing_dependency() -> str | None:
+    """Imports what the workers need here first, so a broken environment is reported once instead of per track."""
+    for module in ('numpy', 'scipy', 'soundfile', 'soxr', 'librosa'):
+        try:
+            __import__(module)
+        except Exception as e:  # noqa: BLE001 - ImportError, or a DLL that fails to load
+            return f'Python package "{module}" could not be loaded ({type(e).__name__}: {e}).'
+    return None
+
+
 def main() -> None:
     # Only replies go to stdout; anything a library prints goes to stderr.
     out = os.fdopen(os.dup(sys.stdout.fileno()), 'w', encoding='utf-8', buffering=1)
     sys.stdout = sys.stderr
+    sys.stdin.reconfigure(encoding='utf-8')  # the app writes UTF-8; Windows defaults to the ANSI code page
     lock = threading.Lock()
 
     def send(message: dict) -> None:
         with lock:
             out.write(json.dumps(message) + '\n')
+
+    missing = _missing_dependency()
+    if missing:
+        print(missing, file=sys.stderr)
+        send({'ready': False, 'error': missing})
+        return
 
     def reply(request_id: object, future: Future) -> None:
         try:

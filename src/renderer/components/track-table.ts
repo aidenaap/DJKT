@@ -78,6 +78,10 @@ function matches(t: Track, { query, match, audio }: TableView): boolean {
 /** Camelot code and key name, with a flag when the analyzer was unsure of the grid or key. */
 function keyCell(t: Track): Node {
   const result = t.analysis?.result;
+  if (t.analysis?.status === 'failed') {
+    const reason = t.analysis.message ?? 'Unknown error.';
+    return el('span', { class: 'status-badge', 'data-status': 'failed', title: reason }, 'Failed', el('span', { class: 'sr-only' }, `: ${reason}`));
+  }
   if (!result) return unknown();
   return el(
     'div',

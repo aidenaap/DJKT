@@ -23,12 +23,24 @@ import { createMainWindow } from './windows/main-window';
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
-/** Packaged: the PyInstaller build in resources/analyzer. Development: analyzer/main.py, with analyzer/.venv if it exists. */
+/**
+ * Packaged: the PyInstaller build in resources/analyzer. Development: analyzer/main.py, run by analyzer/.venv if it exists,
+ * else the active conda env's Python (so the Microsoft Store `python` alias cannot shadow it), else `python` on PATH.
+ */
 function analyzerCommand(): AnalyzerCommand {
-  if (app.isPackaged) return { bin: join(process.resourcesPath, 'analyzer', 'audio-analyzer.exe'), args: [] };
+  if (app.isPackaged) {
+    return { bin: join(process.resourcesPath, 'analyzer', 'audio-analyzer.exe'), args: [], setupHint: 'Reinstall the app.' };
+  }
   const root = app.getAppPath();
-  const venv = join(root, 'analyzer', '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
-  return { bin: existsSync(venv) ? venv : 'python', args: [join(root, 'analyzer', 'main.py')] };
+  const win = process.platform === 'win32';
+  const candidates = [join(root, 'analyzer', '.venv', win ? 'Scripts/python.exe' : 'bin/python')];
+  if (process.env['CONDA_PREFIX']) candidates.push(join(process.env['CONDA_PREFIX'], win ? 'python.exe' : 'bin/python'));
+  const bin = candidates.find((c) => existsSync(c)) ?? 'python';
+  return {
+    bin,
+    args: [join(root, 'analyzer', 'main.py')],
+    setupHint: `Using ${bin}. Activate the Python environment with the analyzer packages before "npm run dev" (or create analyzer/.venv), then run "pip install -r analyzer/requirements.txt".`,
+  };
 }
 
 hardenApp();
