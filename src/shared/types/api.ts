@@ -1,4 +1,4 @@
-import type { AnalysisEdit, ColumnMapping, CuesSave, DownloadStart, ExportStart, FolderPurpose, ImportCommit, ImportFile, MatchStart, SelectCandidate, Settings, SettingsPatch } from '../validation/schemas';
+import type { AnalysisEdit, ColumnMapping, CuesSave, DownloadStart, ExportStart, ExportTarget, FolderPurpose, ImportCommit, ImportFile, MatchStart, SelectCandidate, Settings, SettingsPatch } from '../validation/schemas';
 
 export interface Project {
   id: number;
@@ -45,6 +45,10 @@ export interface AnalysisResult {
   /** e.g. "11A". */
   camelot: string;
   keyConfidence: number;
+  /** 1-10: loudness, kick, onset density and spectral change, lowered by quiet stretches. Missing before analyzer version 3. */
+  energy?: number;
+  /** 1-10: steady beat grid, kick on the beat and repeating bars. Missing before analyzer version 3. */
+  danceability?: number;
   /** The grid or key is uncertain; the user should check by ear. */
   lowConfidence: boolean;
   /** The user set or confirmed the BPM and key in track details. Kept when the track is analyzed again. */
@@ -139,12 +143,16 @@ export type AnalysisProgress = MatchProgress;
 
 /** Files written by an export. zipPath is null when no zip was asked for. */
 export interface ExportResult {
-  xmlPath: string;
+  target: ExportTarget;
+  /** rekordbox.xml or Traktor .nml; null for Serato, whose cues are written into the MP3s. */
+  libraryPath: string | null;
   m3uPath: string;
   zipPath: string | null;
   tracks: number;
   /** Tracks exported with BPM, key and beat grid. */
   analyzed: number;
+  /** Serato: MP3s whose cues and grid were written into their tags. */
+  tagged: number;
 }
 
 /** Installed versions, or null when the tool could not be run. */
@@ -164,7 +172,7 @@ export type ImportPreview =
   /** Unrecognized CSV: the user maps columns, then commits with that mapping. */
   | { status: 'needs-mapping'; headers: string[]; sampleRows: string[][] };
 
-export type { AnalysisEdit, ColumnMapping, CuesSave, DownloadStart, ExportStart, FolderPurpose, ImportCommit, ImportFile, MatchStart, SelectCandidate };
+export type { AnalysisEdit, ColumnMapping, CuesSave, DownloadStart, ExportStart, ExportTarget, FolderPurpose, ImportCommit, ImportFile, MatchStart, SelectCandidate };
 
 /** The only surface the renderer can reach. Exposed by the preload as `window.api`. */
 export interface Api {

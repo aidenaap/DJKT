@@ -63,7 +63,23 @@ export const cuesSaveSchema = z
   });
 export type CuesSave = z.infer<typeof cuesSaveSchema>;
 
-export const exportStartSchema = z.object({ projectId: projectIdSchema, zip: z.boolean() });
+export const EXPORT_TARGETS = ['rekordbox', 'serato', 'traktor'] as const;
+export type ExportTarget = (typeof EXPORT_TARGETS)[number];
+
+export const exportStartSchema = z.object({
+  projectId: projectIdSchema,
+  /** The DJ app the cues are written for; the user picks one before exporting. */
+  target: z.enum(EXPORT_TARGETS, { message: 'Choose rekordbox, Serato or Traktor first.' }),
+  zip: z.boolean(),
+  /** Portable zip: the folder on the other computer where it will be unzipped, so rekordbox.xml can point there. */
+  targetFolder: z
+    .string()
+    .trim()
+    .max(400, 'Keep the folder path under 400 characters.')
+    .regex(/^(?:[A-Za-z]:[\\/]|\/)/, 'Enter a full folder path, such as C:\\Users\\Name\\Music\\Set or /Users/name/Music/Set.')
+    .nullable()
+    .default(null),
+});
 export type ExportStart = z.infer<typeof exportStartSchema>;
 
 export const matchStartSchema = z.object({

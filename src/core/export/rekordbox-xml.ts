@@ -1,5 +1,6 @@
 import type { SectionLabel } from '../../shared/types/api';
 import type { ExportTrack } from './types';
+import { xmlAttrs } from './xml';
 
 /** Hot cue colors by section, so a deck shows the track's shape at a glance. */
 const SECTION_RGB: Record<SectionLabel, [number, number, number]> = {
@@ -11,8 +12,6 @@ const SECTION_RGB: Record<SectionLabel, [number, number, number]> = {
   outro: [180, 50, 255],
 };
 
-const escape = (text: string) =>
-  text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]!).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
 
 /** rekordbox Location: file://localhost/C:/Music/My%20Song.mp3, each path segment percent-encoded. */
 export function fileUri(filePath: string): string {
@@ -22,10 +21,7 @@ export function fileUri(filePath: string): string {
   return `file://localhost${path.startsWith('/') ? '' : '/'}${path}`;
 }
 
-const attrs = (pairs: Record<string, string | number>) =>
-  Object.entries(pairs)
-    .map(([k, v]) => `${k}="${escape(String(v))}"`)
-    .join(' ');
+const attrs = xmlAttrs;
 
 /**
  * The beat grid and cue points of one track. Cues are POSITION_MARK elements: Type 0 (cue), Num 0-7 for hot cues
@@ -53,7 +49,7 @@ export function buildRekordboxXml(playlistName: string, tracks: ExportTrack[]): 
   const lines = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<DJ_PLAYLISTS Version="1.0.0">',
-    `  <PRODUCT ${attrs({ Name: 'Local Playlist Matcher', Version: '1.0', Company: '' })}/>`,
+    `  <PRODUCT ${attrs({ Name: 'Synthetic DJ', Version: '1.0', Company: '' })}/>`,
     `  <COLLECTION Entries="${tracks.length}">`,
   ];
   tracks.forEach((t, i) => {

@@ -22,6 +22,11 @@ import { registerIpcHandlers } from './ipc/register';
 import { hardenApp } from './security/harden';
 import { createMainWindow } from './windows/main-window';
 
+// Renamed from Local Playlist Matcher: keep using the old data folder while it holds a library, so projects and settings stay.
+// Checks the database, not the folder: Electron creates the new folder (Crashpad) before this runs.
+const legacyData = join(app.getPath('appData'), 'Local Playlist Matcher');
+if (existsSync(join(legacyData, 'library.db'))) app.setPath('userData', legacyData);
+
 if (!app.requestSingleInstanceLock()) app.quit();
 
 /**
@@ -61,7 +66,7 @@ app.whenReady().then(() => {
     matches,
     // Generic app identity only, per MusicBrainz rules. Add a public product URL here before distribution.
     provider: createMusicBrainzProvider({
-      userAgent: `LocalPlaylistMatcher/${app.getVersion()}`,
+      userAgent: `SyntheticDJ/${app.getVersion()}`,
       timeoutMs: () => settings.get().searchTimeoutSeconds * 1000,
     }),
     thresholds,

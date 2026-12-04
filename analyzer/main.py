@@ -1,5 +1,4 @@
-"""Entry point for the bundled analyzer (PyInstaller) and for running from source: python analyzer/main.py
-Diagnostic for one file: python analyzer/main.py --check "C:/Music/song.mp3" """
+"""Entry point for the bundled analyzer (PyInstaller) and for running from source: python analyzer/main.py"""
 
 import multiprocessing
 import os
@@ -13,11 +12,6 @@ os.environ.setdefault('NUMBA_CACHE_DIR', os.path.join(tempfile.gettempdir(), 'au
 
 if __name__ == '__main__':
     multiprocessing.freeze_support()
-    import sys
+    from audio_analyzer.server import main
 
-    from audio_analyzer.server import check, main
-
-    if len(sys.argv) > 2 and sys.argv[1] == '--check':
-        check(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
-    else:
-        main()
+    main()

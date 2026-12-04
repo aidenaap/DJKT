@@ -1,5 +1,5 @@
 appId: com.localplaylistmatcher.app
-productName: Local Playlist Matcher
+productName: Synthetic DJ
 directories:
   output: dist
   buildResources: build

@@ -1,10 +1,13 @@
 import type { AnalysisProgress, Track } from '../../shared/types/api';
 import { el, errorMessage } from './dom';
+import type { RunLock } from './run-lock';
 
 interface Options {
   projectId: number;
   tracks: () => Track[];
   onTrack: (track: Track) => void;
+  /** Shared by the project's steps: one run at a time. */
+  lock: RunLock;
 }
 
 const downloaded = (t: Track) => t.download?.status === 'done';
@@ -22,8 +25,8 @@ function analysisState(all: Track[]): [status: string, label: string] {
 }
 
 /** Processing step 04: BPM, beat grid and key for downloaded tracks. */
-export function createAnalysisPanel({ projectId, tracks, onTrack }: Options) {
-  const start = el('button', { type: 'button', class: 'btn btn-secondary' });
+export function createAnalysisPanel({ projectId, tracks, onTrack, lock }: Options) {
+  const start = el('button', { type: 'button', class: 'btn btn-primary' });
   const cancel = el('button', { type: 'button', class: 'btn btn-secondary', hidden: '' }, 'Cancel');
   const chip = el('span', { class: 'status-badge' });
   const bar = el('progress', { class: 'match-progress', max: '1', value: '0' });
@@ -39,7 +42,7 @@ export function createAnalysisPanel({ projectId, tracks, onTrack }: Options) {
       el(
         'p',
         { class: 'panel-text' },
-        'Measures each downloaded track’s tempo, beat grid and key on your PC, then saves the BPM and key in the MP3’s tags so DJ software can read them. Unchanged files are not analyzed again. Tracks marked “Check” are uncertain; confirm them by ear.',
+        'Measures each downloaded track’s tempo, beat grid, key, energy and danceability on your PC, then saves the BPM and key in the MP3’s tags so DJ software can read them. Unchanged files are not analyzed again. Tracks marked “Check” are uncertain; confirm them by ear.',
       ),
     ),
     el('div', { class: 'panel-controls' }, el('div', { class: 'panel-meter' }, el('div', { class: 'panel-meter-row' }, count, chip), bar), status, el('div', { class: 'panel-actions' }, start, cancel)),
@@ -49,12 +52,13 @@ export function createAnalysisPanel({ projectId, tracks, onTrack }: Options) {
 
   function idle(): void {
     running = false;
+    lock.set('Analysis', false);
     const all = tracks();
     const ready = all.filter(downloaded).length;
     const done = all.filter((t) => t.analysis?.status === 'done').length;
     const pending = all.filter(needsAnalysis).length;
     start.textContent = pending ? `Analyze ${pending.toLocaleString()} track${pending === 1 ? '' : 's'}` : 'Check for changes';
-    start.disabled = ready === 0;
+    start.disabled = ready === 0 || lock.blocks('Analysis');
     start.hidden = false;
     cancel.hidden = true;
     cancel.disabled = false;
@@ -71,6 +75,7 @@ export function createAnalysisPanel({ projectId, tracks, onTrack }: Options) {
     if (p.track) onTrack(p.track);
     if (p.state === 'running') {
       running = true;
+      lock.set('Analysis', true);
       start.hidden = true;
       cancel.hidden = false;
       chip.dataset['status'] = 'searching';
@@ -96,6 +101,7 @@ export function createAnalysisPanel({ projectId, tracks, onTrack }: Options) {
 
   start.addEventListener('click', async () => {
     start.disabled = true;
+    lock.set('Analysis', true);
     status.textContent = 'Starting the analyzer…';
     try {
       const total = await window.api.analysis.start(projectId);

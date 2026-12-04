@@ -96,6 +96,21 @@ class AnalysisTest(unittest.TestCase):
     def test_flat_track_cues_are_flagged(self):
         self.assertTrue(self.analyze(make_track(128.0, 9, True))['cues']['lowConfidence'])
 
+    def test_energy_and_danceability(self):
+        import numpy as np
+
+        club = self.analyze(make_track(128.0, 9, True), 'club.flac')
+        t = np.arange(SR * 60) / SR
+        # Loud sustained chord with a slow swell: no kick, no beat, no repeating bars.
+        pad = sum(np.sin(2 * np.pi * f * t) for f in (220, 277, 330)) * (0.6 + 0.4 * np.sin(2 * np.pi * t / 8))
+        calm = self.analyze((pad / np.abs(pad).max() * 0.9).astype(np.float32), 'pad.flac')
+        for r in (club, calm):
+            self.assertIn(r['energy'], range(1, 11))
+            self.assertIn(r['danceability'], range(1, 11))
+        self.assertGreaterEqual(club['energy'] - calm['energy'], 2)
+        self.assertGreaterEqual(club['danceability'], 8)
+        self.assertLessEqual(calm['danceability'], 4)
+
     def test_errors_are_readable(self):
         with self.assertRaisesRegex(AnalysisError, 'moved or deleted'):
             analyze_file(os.path.join(self.dir.name, 'missing.mp3'))

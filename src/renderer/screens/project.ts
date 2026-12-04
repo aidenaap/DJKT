@@ -7,6 +7,7 @@ import { createImportPanel } from '../components/import-panel';
 import { openMatchDetails } from '../components/match-details';
 import { createMatchPanel } from '../components/match-panel';
 import { createPlaylistToolbar } from '../components/playlist-toolbar';
+import { createRunLock, lockMessage } from '../components/run-lock';
 import { createStepTabs } from '../components/step-tabs';
 import { createTrackTable, formatDuration } from '../components/track-table';
 
@@ -26,15 +27,28 @@ export async function renderProject(root: HTMLElement, id: number): Promise<void
   );
 
   if (!project) {
-    document.title = 'Project not found | Local Playlist Matcher';
+    document.title = 'Project not found | Synthetic DJ';
     root.replaceChildren(
       el('div', { class: 'flex flex-col gap-6' }, breadcrumb, el('h1', {}, 'Project not found'), el('p', {}, 'It may have been deleted. Go back to Projects to open another one.')),
     );
     return;
   }
-  document.title = `${project.name} | Local Playlist Matcher`;
+  document.title = `${project.name} | Synthetic DJ`;
 
   let tracks = await window.api.tracks.list(id);
+  // One run at a time: while a step runs, the others and the track panel's actions are disabled.
+  const lock = createRunLock();
+  const runNote = el('p', { class: 'run-note', role: 'status', hidden: '' });
+  lock.onChange(() => {
+    const owner = lock.owner();
+    runNote.hidden = owner === null;
+    runNote.textContent = owner ? lockMessage(owner) : '';
+    matchPanel.refresh();
+    downloadPanel?.refresh();
+    analysisPanel.refresh();
+    importPanel.refresh();
+    exportPanel.refresh();
+  });
   const { youtubeDownloads, audioFormat } = await window.api.settings.get();
   const refreshAll = () => {
     table.setTracks(tracks);
@@ -59,18 +73,19 @@ export async function renderProject(root: HTMLElement, id: number): Promise<void
     onSort: (key) => table.setSort(key, key === 'score'),
   });
   const table = createTrackTable(tracks, {
-    onOpen: (t) => openMatchDetails(t, { projectId: id, onChange: replaceTrack }),
+    onOpen: (t) => openMatchDetails(t, { projectId: id, onChange: replaceTrack, lock }),
     onRender: (shown, total, sortKey) => toolbar.showResult(shown, total, sortKey),
   });
-  const matchPanel = createMatchPanel({ projectId: id, tracks: () => tracks, onTrack: replaceTrack, onCurrent: (trackId) => table.setCurrent(trackId) });
+  const matchPanel = createMatchPanel({ projectId: id, tracks: () => tracks, onTrack: replaceTrack, onCurrent: (trackId) => table.setCurrent(trackId), lock });
   const downloadPanel = youtubeDownloads
-    ? createDownloadPanel({ projectId: id, tracks: () => tracks, onTrack: replaceTrack, onCurrent: (trackId) => table.setDownloading(trackId), audioFormat })
+    ? createDownloadPanel({ projectId: id, tracks: () => tracks, onTrack: replaceTrack, onCurrent: (trackId) => table.setDownloading(trackId), audioFormat, lock })
     : null;
-  const analysisPanel = createAnalysisPanel({ projectId: id, tracks: () => tracks, onTrack: replaceTrack });
-  const exportPanel = createExportPanel({ projectId: id, tracks: () => tracks });
+  const analysisPanel = createAnalysisPanel({ projectId: id, tracks: () => tracks, onTrack: replaceTrack, lock });
+  const exportPanel = createExportPanel({ projectId: id, tracks: () => tracks, lock });
   const importPanel = createImportPanel({
     projectId: id,
     currentCount: () => tracks.length,
+    lock,
     onImported: async (next) => {
       tracks = next;
       project = (await window.api.projects.get(id)) ?? project; // import updates the project's timestamp
@@ -118,7 +133,7 @@ export async function renderProject(root: HTMLElement, id: number): Promise<void
   }
 
   const review = el('section', { 'aria-labelledby': 'playlist-heading', class: 'flex flex-col gap-4' }, el('h2', { id: 'playlist-heading' }, 'Playlist'), playlist);
-  const body = el('div', { class: 'flex flex-col gap-10' }, steps.element, review);
+  const body = el('div', { class: 'flex flex-col gap-10' }, el('div', { class: 'flex flex-col gap-4' }, steps.element, runNote), review);
   updateMeta();
   showPlaylist();
   root.replaceChildren(

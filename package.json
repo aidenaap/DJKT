@@ -1,6 +1,6 @@
 {
-  "name": "local-playlist-matcher",
-  "productName": "Local Playlist Matcher",
+  "name": "synthetic-dj",
+  "productName": "Synthetic DJ",
   "version": "0.1.0",
   "description": "Local-first playlist matching and music library organizer for Windows.",
   "private": true,

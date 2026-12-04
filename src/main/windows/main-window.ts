@@ -9,7 +9,7 @@ export function createMainWindow(): BrowserWindow {
     minWidth: 960,
     minHeight: 640,
     show: false,
-    title: 'Local Playlist Matcher',
+    title: 'Synthetic DJ',
     autoHideMenuBar: true,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -21,10 +21,12 @@ export function createMainWindow(): BrowserWindow {
   });
 
   win.once('ready-to-show', () => win.show());
-  // Cue editor and audio errors also go to the terminal, so failures are visible without DevTools.
+  // Screen, cue editor and audio errors also go to the terminal, so failures are visible without DevTools.
   win.webContents.on('console-message', (event) => {
-    if (event.message.startsWith('[cue-editor]')) console.log(event.message);
+    if (event.message.startsWith('[view]')) console.error(event.message);
+    else if (event.message.startsWith('[cue-editor]')) console.log(event.message);
   });
+  win.webContents.on('render-process-gone', (_event, details) => console.error(`[view] Renderer stopped: ${details.reason} (exit code ${details.exitCode})`));
   void win.loadURL(rendererUrl());
   return win;
 }

@@ -1,6 +1,6 @@
 # Third-party notices
 
-Local Playlist Matcher includes the open-source software below. Each component keeps its own license; full license
+Synthetic DJ includes the open-source software below. Each component keeps its own license; full license
 texts ship with each package: in `resources/analyzer/_internal/*.dist-info` for the analyzer (the LGPL-2.1 text is
 `soxr-*.dist-info/licenses/COPYING.LGPL`), and in each package's folder for the app. No GPL, AGPL or non-commercial audio analysis libraries (such as Essentia, aubio or madmom) are used.
 

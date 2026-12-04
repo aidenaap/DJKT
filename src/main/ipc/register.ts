@@ -62,6 +62,7 @@ function handle<S extends z.ZodType, R>(
     } catch (error) {
       // Send the renderer a readable message instead of a serialized issue list.
       if (error instanceof z.ZodError) throw new Error(error.issues[0]?.message ?? 'Invalid input.');
+      console.error(`[ipc] ${channel}:`, error); // the renderer only gets the message; the stack stays here
       throw error;
     }
   });
@@ -114,7 +115,7 @@ export function registerIpcHandlers({ projects, settings, tracks, matches, runne
 
   // Last export per project, so Show in folder reveals what was just written.
   const lastExport = new Map<number, string>();
-  handle(IPC.exportStart, exportStartSchema, async ({ projectId, zip }) => {
+  handle(IPC.exportStart, exportStartSchema, async ({ projectId, target, zip, targetFolder }) => {
     const project = projects.get(projectId);
     if (!project) throw new Error('This project no longer exists.');
     // Only files the app downloaded and that are still on disk; the renderer never passes a path.
@@ -131,8 +132,8 @@ export function registerIpcHandlers({ projects, settings, tracks, matches, runne
         // The user's cues win over detected ones.
         cues: t.userCues ?? t.analysis?.result?.cues?.points ?? [],
       }));
-    const result = await exportProject({ name: project.name, folder: projectFolder(projectId), fileStem: safeFileName(project.name) || 'Playlist', tracks: ready, zip });
-    lastExport.set(projectId, result.zipPath ?? result.xmlPath);
+    const result = await exportProject({ name: project.name, folder: projectFolder(projectId), fileStem: safeFileName(project.name) || 'Playlist', tracks: ready, target, zip, targetFolder });
+    lastExport.set(projectId, result.zipPath ?? result.libraryPath ?? result.m3uPath);
     return result;
   });
   handle(IPC.exportReveal, projectIdSchema, (projectId) => {

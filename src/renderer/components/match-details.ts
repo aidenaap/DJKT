@@ -4,6 +4,7 @@ import { KEYS, type KeyName } from '../../shared/constants/keys';
 import { openCueEditor } from './cue-editor';
 import { el, errorMessage } from './dom';
 import { icon } from './icons';
+import { lockMessage, type RunLock } from './run-lock';
 import { formatDuration, statusBadge, unknown } from './track-table';
 
 /** Compact table of score reasons inside a "View scoring breakdown" dropdown. */
@@ -37,6 +38,13 @@ const passed = (reasons: ScoreReason[]) => {
 /** Small label over a bold value, for the card grids. */
 const fact = (label: string, value: Node | string) => el('div', { class: 'detail-fact' }, el('dt', {}, label), el('dd', {}, value));
 
+/** A 1-10 score as text plus a ten-step bar; the bar is decoration, the text carries the value. */
+function score(value: number | undefined): Node | string {
+  if (value === undefined) return el('span', { class: 'detail-muted font-normal' }, 'Run step 04 again');
+  const bar = el('span', { class: 'score-bar', 'aria-hidden': 'true' }, ...Array.from({ length: 10 }, (_, i) => el('span', i < value ? { 'data-on': '' } : {})));
+  return el('span', { class: 'score' }, `${value} / 10`, bar);
+}
+
 /** A card with a heading row: title on the left, an optional badge or note on the right. */
 function card(id: string, title: string, aside: Node | string | null, ...children: (Node | null)[]): HTMLElement {
   return el(
@@ -60,6 +68,8 @@ const STATUS_HELP: Partial<Record<Track['matchStatus'], string>> = {
 interface Options {
   projectId: number;
   onChange: (track: Track) => void;
+  /** While a step runs, the panel's actions are disabled. */
+  lock: RunLock;
 }
 
 const DOWNLOAD_HELP: Record<NonNullable<Track['download']>['status'], string> = {
@@ -70,12 +80,16 @@ const DOWNLOAD_HELP: Record<NonNullable<Track['download']>['status'], string> = 
 };
 
 /** Modal with the original metadata, every stored candidate, its score breakdown and the manual decisions. */
-export function openMatchDetails(initial: Track, { projectId, onChange }: Options): void {
+export function openMatchDetails(initial: Track, { projectId, onChange, lock }: Options): void {
   let track = initial;
   const dialog = el('dialog', { class: 'match-dialog scrollbar-brand', 'aria-labelledby': 'match-title' });
   const status = el('p', { role: 'status', 'aria-live': 'polite', class: 'font-semibold' });
   document.body.append(dialog);
-  dialog.addEventListener('close', () => dialog.remove());
+  const stopWatching = lock.onChange(() => void render());
+  dialog.addEventListener('close', () => {
+    stopWatching();
+    dialog.remove();
+  });
 
   async function act(fn: () => Promise<Track>, done: string): Promise<void> {
     try {
@@ -252,7 +266,7 @@ export function openMatchDetails(initial: Track, { projectId, onChange }: Option
     const percent = (c: number) => `${Math.round(c * 100)}%`;
     return card(
       'analysis-heading-details',
-      'BPM and key',
+      'BPM, key and energy',
       r?.lowConfidence ? el('span', { class: 'status-badge', 'data-status': 'needs-review' }, 'Check') : r?.edited ? el('span', { class: 'status-badge', 'data-status': 'done' }, 'Set by you') : null,
       r
         ? el(
@@ -260,6 +274,8 @@ export function openMatchDetails(initial: Track, { projectId, onChange }: Option
             { class: 'detail-grid' },
             fact('BPM', `${Math.round(r.bpm)} · ${percent(r.bpmConfidence)}`),
             fact('Key', `${r.key} (${r.camelot}) · ${percent(r.keyConfidence)}`),
+            fact('Energy', score(r.energy)),
+            fact('Danceability', score(r.danceability)),
             fact('First beat', seconds(r.grid.firstBeatSec)),
             track.userDownbeatSec === null
               ? fact('First downbeat', `${seconds(r.grid.firstDownbeatSec)} · ${percent(r.grid.downbeatConfidence)}`)
@@ -376,6 +392,12 @@ export function openMatchDetails(initial: Track, { projectId, onChange }: Option
         status,
       ),
     );
+    // A run in progress may change this track, so its actions wait until the run finishes. Links stay usable.
+    const owner = lock.owner();
+    if (owner) {
+      for (const control of dialog.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement>('.detail-card :is(button, input, select)')) control.disabled = true;
+      dialog.querySelector('.drawer-head')?.after(el('p', { class: 'run-note', role: 'status' }, lockMessage(owner)));
+    }
   }
 
   void render().then(() => {

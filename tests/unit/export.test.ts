@@ -2,12 +2,13 @@ import { mkdtemp, readFile, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { exportProject } from '../../src/core/export/export-project';
+import { exportProject, targetPath } from '../../src/core/export/export-project';
 import { buildM3u } from '../../src/core/export/m3u';
 import { buildRekordboxXml, fileUri } from '../../src/core/export/rekordbox-xml';
 import { normalizeCues, withDownbeat } from '../../src/core/cues/user-cues';
 import type { ExportTrack } from '../../src/core/export/types';
 import type { AnalysisResult, CuePoint } from '../../src/shared/types/api';
+import { exportStartSchema } from '../../src/shared/validation/schemas';
 
 const analysis: AnalysisResult = {
   analyzerVersion: 1,
@@ -96,14 +97,37 @@ describe('exportProject', () => {
     const folder = await mkdtemp(join(tmpdir(), 'export-'));
     const filePath = join(folder, 'a.mp3');
     await writeFile(filePath, 'audio');
-    const r = await exportProject({ name: 'Set', folder, fileStem: 'Set', tracks: [track({ filePath })], zip: true });
+    const r = await exportProject({ name: 'Set', folder, fileStem: 'Set', tracks: [track({ filePath })], target: 'rekordbox', zip: true });
     expect(r).toMatchObject({ tracks: 1, analyzed: 1 });
     expect(await readFile(r.m3uPath, 'utf8')).toContain('\r\na.mp3\r\n');
-    expect(await readFile(r.xmlPath, 'utf8')).toContain('a.mp3');
+    expect(await readFile(r.libraryPath!, 'utf8')).toContain('a.mp3');
     expect((await stat(r.zipPath!)).size).toBeGreaterThan(0);
   });
 
+  it('adds a rekordbox.xml for the other computer’s folder to a portable zip', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'export-'));
+    const filePath = join(folder, 'a b.mp3');
+    await writeFile(filePath, 'audio');
+    const r = await exportProject({ name: 'Set', folder, fileStem: 'Set', tracks: [track({ filePath })], target: 'rekordbox', zip: true, targetFolder: 'D:\\DJ\\Set\\' });
+    const zip = await readFile(r.zipPath!, 'latin1');
+    expect(zip).toContain('Set - rekordbox.xml');
+    expect(zip).toContain('Location="file://localhost/D:/DJ/Set/a%20b.mp3"');
+    expect(await readFile(r.libraryPath!, 'utf8')).not.toContain('D:/DJ');
+  });
+
+  it('joins file names with the other computer’s separator', () => {
+    expect(targetPath('C:\\Music\\Set', 'a.mp3')).toBe('C:\\Music\\Set\\a.mp3');
+    expect(targetPath('/Users/me/Music/Set/', 'a.mp3')).toBe('/Users/me/Music/Set/a.mp3');
+  });
+
+  it('accepts only full folder paths for a portable zip', () => {
+    expect(exportStartSchema.safeParse({ projectId: 1, target: 'serato', zip: true, targetFolder: 'Music/Set' }).success).toBe(false);
+    expect(exportStartSchema.parse({ projectId: 1, target: 'traktor', zip: true, targetFolder: ' /Users/me/Set ' }).targetFolder).toBe('/Users/me/Set');
+    expect(exportStartSchema.parse({ projectId: 1, target: 'rekordbox', zip: false }).targetFolder).toBeNull();
+    expect(exportStartSchema.safeParse({ projectId: 1, zip: false }).success).toBe(false);
+  });
+
   it('refuses an export with no downloaded tracks', async () => {
-    await expect(exportProject({ name: 'Set', folder: tmpdir(), fileStem: 'Set', tracks: [], zip: false })).rejects.toThrow('No downloaded tracks');
+    await expect(exportProject({ name: 'Set', folder: tmpdir(), fileStem: 'Set', tracks: [], target: 'rekordbox', zip: false })).rejects.toThrow('No downloaded tracks');
   });
 });

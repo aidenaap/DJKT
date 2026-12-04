@@ -1,4 +1,4 @@
-# Local Playlist Matcher
+# Synthetic DJ
 
 Local-first Windows desktop app for matching playlist exports to recordings and organizing a music library.
 It can download audio from YouTube with yt-dlp; this is off by default and you are responsible for having the
@@ -102,16 +102,24 @@ Licenses: see `THIRD_PARTY_NOTICES.md`. Only permissive or LGPL libraries are us
 
 ## Export for DJ software
 
-Step 05 in a project writes `<project> - rekordbox.xml` and `<project>.m3u8` to the project's folder for every
-downloaded track. The XML carries the whole-number BPM, key (e.g. `F#m`) and the precise constant beat grid
-(`TEMPO`); the M3U uses paths relative to the folder, for Mixxx, VirtualDJ and similar apps. **Also make a zip** adds
-`<project>.zip` with the audio and the M3U, to move the set to another PC (the XML points at this PC's files, so it is
-not in the zip). In rekordbox: Preferences › Advanced › Database › rekordbox xml › Imported Library, then turn on
-rekordbox xml in Preferences › View › Layout and import the playlist from the sidebar.
+Step 05 asks which app you play from, then writes its cues next to an `.m3u8` (paths relative to the folder, for any
+app) in the project's folder:
+
+- **rekordbox:** `<project> - rekordbox.xml` with whole-number `AverageBpm`, key, the precise constant grid
+  (`TEMPO`), hot cues and memory cues.
+- **Serato DJ:** hot cues A–H and the grid written into each MP3 as `Serato Markers2` and `Serato BeatGrid` GEOB
+  tags (layout from the reverse-engineered [serato-tags](https://github.com/Holzhaus/serato-tags) docs). Other tags
+  are kept byte for byte. M4A files and memory-only cues are skipped.
+- **Traktor:** `<project> - Traktor.nml` with BPM, `MUSICAL_KEY`, a grid marker (`CUE_V2` type 4), hot cues and a
+  playlist, for Traktor's Import Playlist.
+
+**Make a portable zip** writes `<project>.zip` with the audio at its root and the M3U. For rekordbox and Traktor,
+enter the folder you will unzip it to on the other computer and the zip also holds the XML or NML with locations in
+that folder; Serato's cues are already inside the MP3s.
 
 ## Troubleshooting
 
 `Error: Electron uninstall` means Electron's binary download was skipped during `npm install`.
 `npm run dev` now fetches it automatically; you can also run `node node_modules/electron/install.js`.
 
-Data is stored in `%APPDATA%/Local Playlist Matcher/library.db`.
+Data is stored in `%APPDATA%/Synthetic DJ/library.db`. Installs from before the rename keep using `%APPDATA%/Local Playlist Matcher`.
