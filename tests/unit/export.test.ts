@@ -5,8 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { exportProject } from '../../src/core/export/export-project';
 import { buildM3u } from '../../src/core/export/m3u';
 import { buildRekordboxXml, fileUri } from '../../src/core/export/rekordbox-xml';
+import { normalizeCues, withDownbeat } from '../../src/core/cues/user-cues';
 import type { ExportTrack } from '../../src/core/export/types';
-import type { AnalysisResult } from '../../src/shared/types/api';
+import type { AnalysisResult, CuePoint } from '../../src/shared/types/api';
 
 const analysis: AnalysisResult = {
   analyzerVersion: 1,
@@ -23,9 +24,8 @@ const analysis: AnalysisResult = {
     lowConfidence: false,
     sections: [{ label: 'intro', startSec: 0.452, bars: 16 }, { label: 'drop', startSec: 23.04, bars: 32 }],
     points: [
-      { name: 'Intro', kind: 'hot', slot: 0, startSec: 0.452, section: 'intro' },
-      { name: 'Intro', kind: 'memory', slot: null, startSec: 0.452, section: 'intro' },
-      { name: 'Drop', kind: 'hot', slot: 2, startSec: 23.04, section: 'drop' },
+      { name: 'Intro', kind: 'hot', slot: 0, startSec: 0.452, section: 'intro', memory: true },
+      { name: 'Drop', kind: 'hot', slot: 2, startSec: 23.04, section: 'drop', memory: false },
     ],
   },
 };
@@ -37,6 +37,7 @@ const track = (over: Partial<ExportTrack> = {}): ExportTrack => ({
   durationMs: 240400,
   filePath: 'C:\\Music\\My Set\\A - Song #1.mp3',
   analysis,
+  cues: analysis.cues!.points,
   ...over,
 });
 
@@ -47,16 +48,39 @@ describe('rekordbox xml', () => {
   });
 
   it('writes rounded AverageBpm, key, a precise grid and the playlist in order', () => {
-    const xml = buildRekordboxXml('Friday & more', [track(), track({ analysis: null, title: 'Two' })]);
+    const xml = buildRekordboxXml('Friday & more', [track(), track({ analysis: null, cues: [], title: 'Two' })]);
     expect(xml).toContain('Name="Rock &amp; Roll &quot;Live&quot;" Artist="A &lt;B&gt;"');
     expect(xml).toContain('TotalTime="240" AverageBpm="170.00" Tonality="F#m"');
     expect(xml).toContain('<TEMPO Inizio="0.452" Bpm="169.99" Metro="4/4" Battito="1"/>');
     expect(xml).toContain('<POSITION_MARK Name="Intro" Type="0" Start="0.452" Num="0" Red="40" Green="226" Blue="20"/>');
     expect(xml).toContain('<POSITION_MARK Name="Intro" Type="0" Start="0.452" Num="-1"/>');
     expect(xml).toContain('<POSITION_MARK Name="Drop" Type="0" Start="23.040" Num="2" Red="230" Green="40" Blue="40"/>');
+    expect(xml).not.toContain('Start="23.040" Num="-1"');
     expect(xml).toContain('<TRACK TrackID="2" Name="Two" Artist="A &lt;B&gt;" Album="" TotalTime="240" AverageBpm="0.00" Tonality=""');
     expect(xml).toContain('<NODE Name="Friday &amp; more" Type="1" KeyType="0" Entries="2">');
     expect(xml.indexOf('<TRACK Key="1"/>')).toBeLessThan(xml.indexOf('<TRACK Key="2"/>'));
+  });
+
+  it('writes the cues it is given, such as the user’s edited ones', () => {
+    const xml = buildRekordboxXml('Set', [track({ cues: [{ name: 'My cue', kind: 'hot', slot: 7, startSec: 12.5, section: 'outro', memory: true }] })]);
+    expect(xml).toContain('<POSITION_MARK Name="My cue" Type="0" Start="12.500" Num="7" Red="180" Green="50" Blue="255"/>');
+    expect(xml).not.toContain('Name="Drop"');
+  });
+});
+
+describe('user cues', () => {
+  it('folds memory cues that copy a hot cue into its memory flag', () => {
+    const points = normalizeCues([
+      { name: 'Intro', kind: 'hot', slot: 0, startSec: 0.452, section: 'intro' } as CuePoint,
+      { name: 'Intro', kind: 'memory', slot: null, startSec: 0.46, section: 'intro' } as CuePoint,
+      { name: 'Build', kind: 'memory', slot: null, startSec: 15.5, section: 'build' } as CuePoint,
+    ]);
+    expect(points.map((p) => [p.name, p.kind, p.memory])).toEqual([['Intro', 'hot', true], ['Build', 'memory', true]]);
+  });
+
+  it('moves bar 1 of the export grid to the user’s downbeat', () => {
+    expect(withDownbeat(analysis, 1.8)?.grid.firstDownbeatSec).toBe(1.8);
+    expect(withDownbeat(analysis, null)).toBe(analysis);
   });
 });
 

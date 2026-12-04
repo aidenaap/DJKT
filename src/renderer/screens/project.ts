@@ -83,7 +83,7 @@ export async function renderProject(root: HTMLElement, id: number): Promise<void
       { label: 'Import Playlist', panel: importPanel.element },
       { label: 'Clean Titles', panel: matchPanel.element },
       { label: 'Audio Downloads', panel: downloadPanel?.element ?? downloadsOffCard() },
-      { label: 'BPM and Key', panel: analysisPanel.element },
+      { label: 'BPM, Key, & Hot Cues', panel: analysisPanel.element },
       { label: 'Export', panel: exportPanel.element },
     ],
     tracks.length === 0 ? 0 : 1,

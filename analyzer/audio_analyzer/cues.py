@@ -85,7 +85,7 @@ def detect_cues(power: np.ndarray, first_downbeat: float, bpm: float, duration: 
     bar = BEATS_PER_BAR * 60.0 / bpm
     bars = np.arange(first_downbeat, duration, bar)
     if len(bars) < PHRASE_BARS * 2 + 1:
-        point = {'name': 'Intro', 'kind': 'hot', 'slot': 0, 'startSec': round(first_downbeat, 4), 'section': 'intro'}
+        point = {'name': 'Intro', 'kind': 'hot', 'slot': 0, 'startSec': round(first_downbeat, 4), 'section': 'intro', 'memory': True}
         return {'confidence': 0.0, 'lowConfidence': True, 'sections': [], 'points': [point]}
 
     loud, bass, mfcc = _bar_features(power, bars)
@@ -122,10 +122,14 @@ def detect_cues(power: np.ndarray, first_downbeat: float, bpm: float, duration: 
     points = []
     for slot, (letter, name) in enumerate(HOT_CUES):
         if picks[letter]:
-            points.append({'name': name, 'kind': 'hot', 'slot': slot, 'startSec': picks[letter]['startSec'], 'section': picks[letter]['label']})
-    # A memory cue at every section start, so CDJs without hot cues can still jump between parts.
+            points.append({'name': name, 'kind': 'hot', 'slot': slot, 'startSec': picks[letter]['startSec'], 'section': picks[letter]['label'], 'memory': True})
+    # Hot cues double as memory cues ('memory': True); other section starts get a memory-only cue, so CDJs
+    # without hot cues can still jump between parts.
+    hot_at = {p['startSec'] for p in points}
     for s in sections:
-        points.append({'name': s['label'].capitalize(), 'kind': 'memory', 'slot': None, 'startSec': s['startSec'], 'section': s['label']})
+        if s['startSec'] in hot_at:
+            continue
+        points.append({'name': s['label'].capitalize(), 'kind': 'memory', 'slot': None, 'startSec': s['startSec'], 'section': s['label'], 'memory': True})
 
     contrast = float(np.ptp(loud[: ends[-1]]))
     confidence = float(np.clip(0.5 * align + 0.5 * min(contrast / 6.0, 1.0), 0.0, 1.0) * min(1.0, 0.5 + downbeat_conf))

@@ -29,17 +29,21 @@ const attrs = (pairs: Record<string, string | number>) =>
 
 /**
  * The beat grid and cue points of one track. Cues are POSITION_MARK elements: Type 0 (cue), Num 0-7 for hot cues
- * A-H with a section color, -1 for memory cues. The editor phase will pass the user's cues here in place of detected ones.
+ * A-H with a section color, -1 for memory cues. The caller passes the user's cues when they edited them.
  */
 function trackChildren(t: ExportTrack): string[] {
   const a = t.analysis;
   if (!a) return [];
   // The grid keeps the precise BPM so beats stay aligned across the whole track; only the shown BPM is rounded.
   const tempo = `<TEMPO ${attrs({ Inizio: a.grid.firstDownbeatSec.toFixed(3), Bpm: a.bpm.toFixed(2), Metro: `${a.grid.beatsPerBar}/4`, Battito: 1 })}/>`;
-  const marks = (a.cues?.points ?? []).map((p) => {
-    const base = { Name: p.name, Type: 0, Start: p.startSec.toFixed(3), Num: p.kind === 'hot' && p.slot !== null ? p.slot : -1 };
+  // A hot cue with its memory flag on also gets a memory cue (Num -1) at the same spot.
+  const marks = t.cues.flatMap((p) => {
+    const base = { Name: p.name, Type: 0, Start: p.startSec.toFixed(3) };
+    const memory = `<POSITION_MARK ${attrs({ ...base, Num: -1 })}/>`;
+    if (p.kind !== 'hot' || p.slot === null) return [memory];
     const [Red, Green, Blue] = SECTION_RGB[p.section];
-    return `<POSITION_MARK ${attrs(p.kind === 'hot' ? { ...base, Red, Green, Blue } : base)}/>`;
+    const hot = `<POSITION_MARK ${attrs({ ...base, Num: p.slot, Red, Green, Blue })}/>`;
+    return p.memory === false ? [hot] : [memory, hot];
   });
   return [tempo, ...marks];
 }

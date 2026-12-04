@@ -32,7 +32,7 @@ export function createAnalysisPanel({ projectId, tracks, onTrack }: Options) {
   const element = el(
     'section',
     { 'aria-labelledby': 'analysis-heading', class: 'panel' },
-    el('div', { class: 'panel-head' }, el('span', { class: 'step', 'aria-hidden': 'true' }, '04'), el('h2', { id: 'analysis-heading' }, 'BPM and key'), chip),
+    el('div', { class: 'panel-head' }, el('span', { class: 'step', 'aria-hidden': 'true' }, '04'), el('h2', { id: 'analysis-heading' }, 'BPM, key and hot cues')),
     el(
       'div',
       { class: 'panel-body' },
@@ -42,7 +42,7 @@ export function createAnalysisPanel({ projectId, tracks, onTrack }: Options) {
         'Measures each downloaded track’s tempo, beat grid and key on your PC, then saves the BPM and key in the MP3’s tags so DJ software can read them. Unchanged files are not analyzed again. Tracks marked “Check” are uncertain; confirm them by ear.',
       ),
     ),
-    el('div', { class: 'panel-controls' }, el('div', { class: 'flex flex-col gap-2' }, count, bar), status, el('div', { class: 'panel-actions' }, start, cancel)),
+    el('div', { class: 'panel-controls' }, el('div', { class: 'panel-meter' }, el('div', { class: 'panel-meter-row' }, count, chip), bar), status, el('div', { class: 'panel-actions' }, start, cancel)),
   );
 
   let running = false;

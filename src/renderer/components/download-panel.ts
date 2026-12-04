@@ -37,13 +37,17 @@ export function downloadsOffCard(): HTMLElement {
       { class: 'panel-head' },
       el('span', { class: 'step', 'aria-hidden': 'true' }, '03'),
       el('h2', { id: 'download-heading' }, 'Audio downloads'),
-      el('span', { class: 'status-badge', 'data-status': 'pending' }, 'Off'),
     ),
     el('div', { class: 'panel-body' }, el('p', { class: 'panel-text' }, 'To download audio for matched tracks from YouTube, turn on YouTube downloads in Settings.')),
     el(
       'div',
       { class: 'panel-controls' },
-      el('div', { class: 'flex flex-col gap-2' }, el('p', { class: 'text-sm' }, 'YouTube downloads are off'), el('progress', { class: 'match-progress', max: '1', value: '0', 'aria-label': 'Tracks downloaded' })),
+      el(
+        'div',
+        { class: 'panel-meter' },
+        el('div', { class: 'panel-meter-row' }, el('p', { class: 'text-sm' }, 'YouTube downloads are off'), el('span', { class: 'status-badge', 'data-status': 'pending' }, 'Off')),
+        el('progress', { class: 'match-progress', max: '1', value: '0', 'aria-label': 'Tracks downloaded' }),
+      ),
       el('div', { class: 'panel-actions' }, el('a', { href: '#/settings', class: 'btn btn-secondary' }, 'Open Settings')),
     ),
   );
@@ -60,7 +64,7 @@ export function createDownloadPanel({ projectId, tracks, onTrack, onCurrent, aud
   const element = el(
     'section',
     { 'aria-labelledby': 'download-heading', class: 'panel' },
-    el('div', { class: 'panel-head' }, el('span', { class: 'step', 'aria-hidden': 'true' }, '03'), el('h2', { id: 'download-heading' }, 'Audio downloads'), chip),
+    el('div', { class: 'panel-head' }, el('span', { class: 'step', 'aria-hidden': 'true' }, '03'), el('h2', { id: 'download-heading' }, 'Audio downloads')),
     el(
       'div',
       { class: 'panel-body' },
@@ -73,7 +77,7 @@ export function createDownloadPanel({ projectId, tracks, onTrack, onCurrent, aud
       ),
       el('p', { class: 'notice' }, RIGHTS_NOTICE),
     ),
-    el('div', { class: 'panel-controls' }, el('div', { class: 'flex flex-col gap-2' }, count, bar), status, el('div', { class: 'panel-actions' }, start, cancel)),
+    el('div', { class: 'panel-controls' }, el('div', { class: 'panel-meter' }, el('div', { class: 'panel-meter-row' }, count, chip), bar), status, el('div', { class: 'panel-actions' }, start, cancel)),
   );
 
   let running = false;

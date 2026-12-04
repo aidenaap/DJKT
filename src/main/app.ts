@@ -11,6 +11,7 @@ import { createMusicBrainzProvider } from '../core/providers/search/musicbrainz'
 import { createYouTubeProvider } from '../core/providers/search/youtube';
 import { openDatabase } from '../core/storage/database';
 import { createAnalysisRepository } from '../core/storage/repositories/analysis';
+import { createCuesRepository } from '../core/storage/repositories/cues';
 import { createDownloadsRepository } from '../core/storage/repositories/downloads';
 import { createMatchesRepository } from '../core/storage/repositories/matches';
 import { createProjectsRepository } from '../core/storage/repositories/projects';
@@ -98,7 +99,8 @@ app.whenReady().then(() => {
     },
   });
 
-  registerIpcHandlers({ projects, settings, tracks, matches, runner, downloads, downloadRunner, analysisRunner, projectFolder });
+  const cues = createCuesRepository(db, tracks);
+  registerIpcHandlers({ projects, settings, tracks, matches, runner, downloads, downloadRunner, analysisRunner, projectFolder, cues });
   let mainWindow = createMainWindow();
 
   app.on('second-instance', () => {

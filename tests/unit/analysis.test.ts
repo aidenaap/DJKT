@@ -7,6 +7,7 @@ import { createAnalysisRunner } from '../../src/core/analysis/analysis-runner';
 import { writeTags } from '../../src/core/analysis/tags';
 import { openDatabase, type Database } from '../../src/core/storage/database';
 import { createAnalysisRepository } from '../../src/core/storage/repositories/analysis';
+import { createCuesRepository } from '../../src/core/storage/repositories/cues';
 import { createDownloadsRepository } from '../../src/core/storage/repositories/downloads';
 import { createProjectsRepository } from '../../src/core/storage/repositories/projects';
 import { createTracksRepository } from '../../src/core/storage/repositories/tracks';
@@ -76,7 +77,7 @@ function setup(analyze: (filePath: string) => Promise<AnalysisResult>, workers =
     if (total > 0) await done;
     return total;
   };
-  return { projectId: project.id, tracks, runner, run, events, analyzed, files };
+  return { projectId: project.id, tracks, runner, run, events, analyzed, files, cues: createCuesRepository(database, tracks) };
 }
 
 describe('analysis runner', () => {
@@ -133,6 +134,24 @@ describe('analysis runner', () => {
     const [first, second] = tracks.listByProject(projectId);
     expect(first!.analysis?.result).toMatchObject({ bpm: 170, key: 'F#m', camelot: '11A', lowConfidence: false, edited: true });
     expect(second!.analysis?.result).toMatchObject({ bpm: 85.02, key: 'Am', lowConfidence: true });
+  });
+
+  it('keeps the user’s cues apart from the analysis until they reset them', async () => {
+    let version = 1;
+    const { projectId, tracks, run, cues } = setup(async () => result(128, 'Am'), 2, () => version);
+    await run();
+    const id = tracks.listByProject(projectId)[0]!.id;
+    const saved = cues.save(id, [
+      { name: 'Late', kind: 'memory', slot: null, startSec: 60, section: 'outro', memory: true },
+      { name: 'Start', kind: 'hot', slot: 0, startSec: 1.5, section: 'intro', memory: false },
+    ], 0.75);
+    expect(saved.userCues?.map((c) => [c.name, c.memory])).toEqual([['Start', false], ['Late', true]]);
+    expect(saved.userDownbeatSec).toBe(0.75);
+    version = 2;
+    await run();
+    expect(tracks.get(id)?.userCues).toHaveLength(2);
+    expect(tracks.get(id)?.userDownbeatSec).toBe(0.75);
+    expect(cues.clear(id)).toMatchObject({ userCues: null, userDownbeatSec: null });
   });
 
   it('stops after repeated failures', async () => {

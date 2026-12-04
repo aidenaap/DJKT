@@ -22,7 +22,7 @@ export function createExportPanel({ projectId, tracks }: Options) {
   const element = el(
     'section',
     { 'aria-labelledby': 'export-heading', class: 'panel' },
-    el('div', { class: 'panel-head' }, el('span', { class: 'step', 'aria-hidden': 'true' }, '05'), el('h2', { id: 'export-heading' }, 'Export'), chip),
+    el('div', { class: 'panel-head' }, el('span', { class: 'step', 'aria-hidden': 'true' }, '05'), el('h2', { id: 'export-heading' }, 'Export')),
     el(
       'div',
       { class: 'panel-body' },
@@ -47,7 +47,7 @@ export function createExportPanel({ projectId, tracks }: Options) {
         el('p', { class: 'mt-2' }, 'In Mixxx or VirtualDJ, add the .m3u8 file as a playlist.'),
       ),
     ),
-    el('div', { class: 'panel-controls' }, el('div', { class: 'flex flex-col gap-2' }, count, bar), status, el('div', { class: 'panel-actions' }, start, reveal)),
+    el('div', { class: 'panel-controls' }, el('div', { class: 'panel-meter' }, el('div', { class: 'panel-meter-row' }, count, chip), bar), status, el('div', { class: 'panel-actions' }, start, reveal)),
   );
 
   let busy = false;

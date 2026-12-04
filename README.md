@@ -78,9 +78,17 @@ core, leaving one free).
 
 - **Cue points:** downbeats are grouped into 8-bar phrases (placed where loudness, bass and timbre change most), and
   each phrase is labeled intro, main, build, drop, breakdown or outro from its loudness and bass. Hot cues A–F (Intro,
-  Main, Drop, Breakdown, Drop 2, Outro) and a memory cue at each section start are exported to rekordbox.xml as
+  Main, Drop, Breakdown, Drop 2, Outro), each also saved as a memory cue, plus a memory-only cue at other section
+  starts, are exported to rekordbox.xml as
   `POSITION_MARK`s in section colors. Unclear phrasing or no drop shows **Check** on the track's Cue points card.
   BPM and key you fixed in track details are kept when a track is analyzed again.
+- **Cue editor:** **Edit cues** on a track's Cue points card opens the waveform with the beat grid. Drag cues (they
+  snap to beats; hold Alt to place freely), nudge them by a beat or bar, add, remove, rename, recolor and preview them,
+  or reset to the detected cues. Each hot cue's **Memory** box (on by default) also writes a memory cue at the same
+  spot. **Set bar 1 here** restarts the bar count at the beat under the playhead; it is saved with the cues and used
+  as the export's beat grid start (`TEMPO Inizio`). Your cues are stored in their own table (`track_cues`), replace the detected ones in
+  rekordbox.xml and are never changed by re-analysis. The editor gets the audio over IPC, by track id, for files
+  the app downloaded; it plays from a `blob:` URL, so no custom protocol or `file://` access is needed.
 
 MP3, WAV, FLAC, AIFF and OGG are decoded with libsndfile; M4A needs ffmpeg (Settings › Download tools).
 Half/double tempo is ambiguous for some genres (85 vs 170 BPM); the grid is constant, so live or tempo-changing tracks

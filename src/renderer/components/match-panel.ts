@@ -43,7 +43,7 @@ export function createMatchPanel({ projectId, tracks, onTrack, onCurrent }: Opti
   const element = el(
     'section',
     { 'aria-labelledby': 'match-heading', class: 'panel' },
-    el('div', { class: 'panel-head' }, el('span', { class: 'step', 'aria-hidden': 'true' }, '02'), el('h2', { id: 'match-heading' }, 'Clean titles'), chip),
+    el('div', { class: 'panel-head' }, el('span', { class: 'step', 'aria-hidden': 'true' }, '02'), el('h2', { id: 'match-heading' }, 'Clean titles')),
     el(
       'div',
       { class: 'panel-body' },
@@ -53,7 +53,7 @@ export function createMatchPanel({ projectId, tracks, onTrack, onCurrent }: Opti
         'Checks each track’s title, artist and ISRC on MusicBrainz, an open music database, to confirm the right version. About one track per second. Your own choices are kept on re-run.',
       ),
     ),
-    el('div', { class: 'panel-controls' }, el('div', { class: 'flex flex-col gap-2' }, count, bar), status, el('div', { class: 'panel-actions' }, start, cancel)),
+    el('div', { class: 'panel-controls' }, el('div', { class: 'panel-meter' }, el('div', { class: 'panel-meter-row' }, count, chip), bar), status, el('div', { class: 'panel-actions' }, start, cancel)),
   );
 
   let running = false;

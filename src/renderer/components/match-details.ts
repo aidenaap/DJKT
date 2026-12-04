@@ -1,6 +1,7 @@
 import type { Candidate, ScoreReason, Track } from '../../shared/types/api';
 import { DOWNLOAD_STATUS_LABELS } from '../../shared/constants/download-status';
 import { KEYS, type KeyName } from '../../shared/constants/keys';
+import { openCueEditor } from './cue-editor';
 import { el, errorMessage } from './dom';
 import { icon } from './icons';
 import { formatDuration, statusBadge, unknown } from './track-table';
@@ -71,7 +72,7 @@ const DOWNLOAD_HELP: Record<NonNullable<Track['download']>['status'], string> = 
 /** Modal with the original metadata, every stored candidate, its score breakdown and the manual decisions. */
 export function openMatchDetails(initial: Track, { projectId, onChange }: Options): void {
   let track = initial;
-  const dialog = el('dialog', { class: 'match-dialog scrollbar-slim', 'aria-labelledby': 'match-title' });
+  const dialog = el('dialog', { class: 'match-dialog scrollbar-brand', 'aria-labelledby': 'match-title' });
   const status = el('p', { role: 'status', 'aria-live': 'polite', class: 'font-semibold' });
   document.body.append(dialog);
   dialog.addEventListener('close', () => dialog.remove());
@@ -260,7 +261,9 @@ export function openMatchDetails(initial: Track, { projectId, onChange }: Option
             fact('BPM', `${Math.round(r.bpm)} · ${percent(r.bpmConfidence)}`),
             fact('Key', `${r.key} (${r.camelot}) · ${percent(r.keyConfidence)}`),
             fact('First beat', seconds(r.grid.firstBeatSec)),
-            fact('First downbeat', `${seconds(r.grid.firstDownbeatSec)} · ${percent(r.grid.downbeatConfidence)}`),
+            track.userDownbeatSec === null
+              ? fact('First downbeat', `${seconds(r.grid.firstDownbeatSec)} · ${percent(r.grid.downbeatConfidence)}`)
+              : fact('Bar 1', `${seconds(track.userDownbeatSec)} · set by you`),
             fact('File tags', a.tagsWritten ? 'Saved in the MP3' : 'MP3 only'),
           )
         : el('p', { class: 'detail-muted' }, a.message ?? 'Analysis failed.'),
@@ -273,13 +276,34 @@ export function openMatchDetails(initial: Track, { projectId, onChange }: Option
   function cuesCard(): HTMLElement | null {
     const cues = track.analysis?.result?.cues;
     if (!cues) return null;
+    const mine = track.userCues;
+    const edit = el('button', { type: 'button', class: 'btn btn-primary btn-sm', 'aria-haspopup': 'dialog' }, 'Edit cues');
+    edit.disabled = !track.download?.filePath;
+    edit.addEventListener('click', () =>
+      openCueEditor(track, {
+        onChange: (next) => {
+          track = next;
+          onChange(next);
+          void render();
+          status.textContent = next.userCues ? 'Cues saved. Export uses your cues.' : 'Back to the detected cues.';
+        },
+      }),
+    );
     const at = (sec: number) => `${Math.floor(sec / 60)}:${(sec % 60).toFixed(1).padStart(4, '0')}`;
-    const hot = cues.points.filter((p) => p.kind === 'hot');
-    const memory = cues.points.filter((p) => p.kind === 'memory').length;
+    const points = mine ?? cues.points;
+    const hot = points.filter((p) => p.kind === 'hot');
+    const withMemory = hot.filter((p) => p.memory).length;
+    const memoryOnly = points.filter((p) => p.kind === 'memory').length;
+    const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    const memoryNote = `${plural(withMemory, 'hot cue')} also saved as memory cues, plus ${plural(memoryOnly, 'memory-only cue')}.`;
     return card(
       'cues-heading',
       'Cue points',
-      cues.lowConfidence ? el('span', { class: 'status-badge', 'data-status': 'needs-review' }, 'Check') : `${Math.round(cues.confidence * 100)}% confidence`,
+      mine
+        ? el('span', { class: 'status-badge', 'data-status': 'done' }, 'Edited by you')
+        : cues.lowConfidence
+          ? el('span', { class: 'status-badge', 'data-status': 'needs-review' }, 'Check')
+          : `${Math.round(cues.confidence * 100)}% confidence`,
       el(
         'ol',
         { class: 'cue-list' },
@@ -296,9 +320,12 @@ export function openMatchDetails(initial: Track, { projectId, onChange }: Option
       el(
         'p',
         { class: 'detail-muted' },
-        `Plus ${memory} memory cue${memory === 1 ? '' : 's'}, one at each section start. All cues sit on downbeats and are exported to rekordbox.xml.`,
+        mine
+          ? `${memoryNote} Your cues replace the detected ones in rekordbox.xml and stay when the track is analyzed again.`
+          : `${memoryNote} All cues sit on downbeats and are exported to rekordbox.xml.`,
       ),
-      cues.lowConfidence ? el('p', { class: 'font-semibold' }, 'The phrases in this track were unclear or no drop was found. Check the cues in your DJ software before playing it out.') : null,
+      el('div', {}, edit),
+      !mine && cues.lowConfidence ? el('p', { class: 'font-semibold' }, 'The phrases in this track were unclear or no drop was found. Check the cues in your DJ software before playing it out.') : null,
     );
   }
 

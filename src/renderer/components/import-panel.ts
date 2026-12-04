@@ -195,7 +195,7 @@ export function createImportPanel({ projectId, currentCount, onImported }: Optio
   const element = el(
     'section',
     { 'aria-labelledby': 'import-heading', class: 'panel' },
-    el('div', { class: 'panel-head' }, el('span', { class: 'step', 'aria-hidden': 'true' }, '01'), el('h2', { id: 'import-heading' }, 'Import playlist'), chip),
+    el('div', { class: 'panel-head' }, el('span', { class: 'step', 'aria-hidden': 'true' }, '01'), el('h2', { id: 'import-heading' }, 'Import playlist')),
     el(
       'div',
       { class: 'panel-body' },
@@ -209,7 +209,7 @@ export function createImportPanel({ projectId, currentCount, onImported }: Optio
       zone,
       step,
     ),
-    el('div', { class: 'panel-controls' }, el('div', { class: 'flex flex-col gap-2' }, count, bar), status, el('div', { class: 'panel-actions' }, browse)),
+    el('div', { class: 'panel-controls' }, el('div', { class: 'panel-meter' }, el('div', { class: 'panel-meter-row' }, count, chip), bar), status, el('div', { class: 'panel-actions' }, browse)),
   );
 
   /** Card state from the saved track count. Orange Browse only while there is no playlist yet. */

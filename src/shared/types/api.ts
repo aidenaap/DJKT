@@ -1,4 +1,4 @@
-import type { AnalysisEdit, ColumnMapping, DownloadStart, ExportStart, FolderPurpose, ImportCommit, ImportFile, MatchStart, SelectCandidate, Settings, SettingsPatch } from '../validation/schemas';
+import type { AnalysisEdit, ColumnMapping, CuesSave, DownloadStart, ExportStart, FolderPurpose, ImportCommit, ImportFile, MatchStart, SelectCandidate, Settings, SettingsPatch } from '../validation/schemas';
 
 export interface Project {
   id: number;
@@ -25,6 +25,10 @@ export interface Track {
   download: TrackDownload | null;
   /** BPM, beat grid and key of the downloaded file. Null until it has been analyzed. */
   analysis: TrackAnalysis | null;
+  /** Cues the user set in the cue editor. They replace the detected cues everywhere and survive re-analysis. Null until saved. */
+  userCues: CuePoint[] | null;
+  /** Where the user set bar 1 in the cue editor, in seconds. Null: the analyzer's first downbeat. */
+  userDownbeatSec: number | null;
 }
 
 /** As returned by the analyzer helper (analyzer/audio_analyzer/analyze.py). Confidences are 0–1. */
@@ -58,6 +62,8 @@ export interface CuePoint {
   slot: number | null;
   startSec: number;
   section: SectionLabel;
+  /** Also export a memory cue at this spot. Always true for memory cues; on by default for hot cues. */
+  memory: boolean;
 }
 
 /** Detected by the analyzer. User edits will be stored apart from this, so re-analysis never replaces them. */
@@ -158,7 +164,7 @@ export type ImportPreview =
   /** Unrecognized CSV: the user maps columns, then commits with that mapping. */
   | { status: 'needs-mapping'; headers: string[]; sampleRows: string[][] };
 
-export type { AnalysisEdit, ColumnMapping, DownloadStart, ExportStart, FolderPurpose, ImportCommit, ImportFile, MatchStart, SelectCandidate };
+export type { AnalysisEdit, ColumnMapping, CuesSave, DownloadStart, ExportStart, FolderPurpose, ImportCommit, ImportFile, MatchStart, SelectCandidate };
 
 /** The only surface the renderer can reach. Exposed by the preload as `window.api`. */
 export interface Api {
@@ -207,6 +213,14 @@ export interface Api {
     /** Saves the user's BPM and key (or confirms them), rewrites MP3 tags and clears Check. */
     edit(request: AnalysisEdit): Promise<Track>;
     onProgress(listener: (progress: AnalysisProgress) => void): () => void;
+  };
+  cues: {
+    /** Saves the user's cues for a track; export uses them in place of the detected ones. */
+    save(request: CuesSave): Promise<Track>;
+    /** Deletes the user's cues, so the detected cues apply again. */
+    reset(trackId: number): Promise<Track>;
+    /** The track's downloaded audio, for the editor's waveform and preview. */
+    audio(trackId: number): Promise<{ data: Uint8Array<ArrayBuffer>; type: string }>;
   };
   exports: {
     /** Writes rekordbox.xml and an .m3u8 for the project's downloaded tracks, plus a zip when asked. */

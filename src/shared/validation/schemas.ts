@@ -39,6 +39,30 @@ export const analysisEditSchema = z.object({
 });
 export type AnalysisEdit = z.infer<typeof analysisEditSchema>;
 
+const cuePointSchema = z
+  .object({
+    name: z.string().trim().max(40, 'Keep cue names to 40 characters.'),
+    kind: z.enum(['hot', 'memory']),
+    slot: z.number().int().min(0).max(7).nullable(),
+    startSec: z.number().min(0).max(24 * 3600),
+    section: z.enum(['intro', 'main', 'build', 'drop', 'breakdown', 'outro']),
+    memory: z.boolean().default(true),
+  })
+  .refine((c) => (c.kind === 'hot') === (c.slot !== null), { message: 'Hot cues need a slot; memory cues have none.' });
+
+/** The user's cues for one track. Each hot cue slot (A-H) is used once. */
+export const cuesSaveSchema = z
+  .object({
+    trackId: trackIdSchema,
+    points: z.array(cuePointSchema).max(64, 'A track can have up to 64 cues.'),
+    /** Bar 1 set by the user. Null keeps the analyzer's first downbeat. */
+    downbeatSec: z.number().min(0).max(24 * 3600).nullable().default(null),
+  })
+  .refine((r) => new Set(r.points.flatMap((c) => (c.slot === null ? [] : [c.slot]))).size === r.points.filter((c) => c.slot !== null).length, {
+    message: 'Each hot cue letter can be used once.',
+  });
+export type CuesSave = z.infer<typeof cuesSaveSchema>;
+
 export const exportStartSchema = z.object({ projectId: projectIdSchema, zip: z.boolean() });
 export type ExportStart = z.infer<typeof exportStartSchema>;
 

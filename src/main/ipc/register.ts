@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { IPC } from '../../shared/constants/ipc-channels';
 import {
   analysisEditSchema,
+  cuesSaveSchema,
   downloadStartSchema,
   exportStartSchema,
   folderPurposeSchema,
@@ -19,8 +20,11 @@ import {
 import { parsePlaylistFile, previewPlaylistFile } from '../../core/playlist/import-file';
 import { ImportError } from '../../core/playlist/types';
 import type { createAnalysisRunner } from '../../core/analysis/analysis-runner';
+import type { createCuesRepository } from '../../core/storage/repositories/cues';
 import type { createDownloadRunner } from '../../core/downloads/download-runner';
 import { checkTools, safeFileName, toolPaths } from '../../core/downloads/yt-dlp';
+import { readTrackAudio } from '../../core/audio/read-track-audio';
+import { withDownbeat } from '../../core/cues/user-cues';
 import { exportProject } from '../../core/export/export-project';
 import type { ExportTrack } from '../../core/export/types';
 import type { createMatchRunner } from '../../core/matching/match-runner';
@@ -42,6 +46,7 @@ interface Deps {
   analysisRunner: ReturnType<typeof createAnalysisRunner>;
   /** The project's folder in the base library folder. Throws with a readable message when none is set. */
   projectFolder: (projectId: number) => string;
+  cues: ReturnType<typeof createCuesRepository>;
 }
 
 /** Registers a handler that rejects untrusted senders and invalid input before running. */
@@ -62,7 +67,7 @@ function handle<S extends z.ZodType, R>(
   });
 }
 
-export function registerIpcHandlers({ projects, settings, tracks, matches, runner, downloads, downloadRunner, analysisRunner, projectFolder }: Deps): void {
+export function registerIpcHandlers({ projects, settings, tracks, matches, runner, downloads, downloadRunner, analysisRunner, projectFolder, cues }: Deps): void {
   const none = z.undefined(); // channels that take no input
 
   handle(IPC.projectsList, none, () => projects.list());
@@ -103,6 +108,10 @@ export function registerIpcHandlers({ projects, settings, tracks, matches, runne
   handle(IPC.analysisCancel, projectIdSchema, (projectId) => analysisRunner.cancel(projectId));
   handle(IPC.analysisCurrent, projectIdSchema, (projectId) => analysisRunner.current(projectId));
   handle(IPC.analysisEdit, analysisEditSchema, (request) => analysisRunner.edit(request));
+  handle(IPC.cuesSave, cuesSaveSchema, ({ trackId, points, downbeatSec }) => cues.save(trackId, points, downbeatSec));
+  handle(IPC.cuesReset, trackIdSchema, (trackId) => cues.clear(trackId));
+  handle(IPC.cuesAudio, trackIdSchema, (trackId) => readTrackAudio(trackId, downloads.filePath(trackId)));
+
   // Last export per project, so Show in folder reveals what was just written.
   const lastExport = new Map<number, string>();
   handle(IPC.exportStart, exportStartSchema, async ({ projectId, zip }) => {
@@ -112,7 +121,16 @@ export function registerIpcHandlers({ projects, settings, tracks, matches, runne
     const ready: ExportTrack[] = tracks
       .listByProject(projectId)
       .filter((t) => t.download?.status === 'done' && t.download.filePath && existsSync(t.download.filePath))
-      .map((t) => ({ title: t.title, artist: t.artist, album: t.album, durationMs: t.durationMs, filePath: t.download!.filePath!, analysis: t.analysis?.result ?? null }));
+      .map((t) => ({
+        title: t.title,
+        artist: t.artist,
+        album: t.album,
+        durationMs: t.durationMs,
+        filePath: t.download!.filePath!,
+        analysis: withDownbeat(t.analysis?.result ?? null, t.userDownbeatSec),
+        // The user's cues win over detected ones.
+        cues: t.userCues ?? t.analysis?.result?.cues?.points ?? [],
+      }));
     const result = await exportProject({ name: project.name, folder: projectFolder(projectId), fileStem: safeFileName(project.name) || 'Playlist', tracks: ready, zip });
     lastExport.set(projectId, result.zipPath ?? result.xmlPath);
     return result;
