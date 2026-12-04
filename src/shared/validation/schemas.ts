@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { KEY_NAMES } from '../constants/keys';
 import { MAX_IMPORT_CHARS } from '../constants/limits';
 
 export const projectNameSchema = z.string().trim().min(1, 'Enter a project name.').max(120);
@@ -30,6 +31,17 @@ export const importCommitSchema = z.object({
 
 export const trackIdSchema = z.number().int().positive();
 
+/** A BPM and key the user set or confirmed in track details. */
+export const analysisEditSchema = z.object({
+  trackId: trackIdSchema,
+  bpm: z.number().min(40, 'Enter a BPM from 40 to 250.').max(250, 'Enter a BPM from 40 to 250.'),
+  key: z.enum(KEY_NAMES),
+});
+export type AnalysisEdit = z.infer<typeof analysisEditSchema>;
+
+export const exportStartSchema = z.object({ projectId: projectIdSchema, zip: z.boolean() });
+export type ExportStart = z.infer<typeof exportStartSchema>;
+
 export const matchStartSchema = z.object({
   projectId: projectIdSchema,
   /** unmatched: tracks never searched or whose search failed. all: every track without a manual choice. */
@@ -38,6 +50,19 @@ export const matchStartSchema = z.object({
 
 export const selectCandidateSchema = z.object({ trackId: trackIdSchema, candidateId: z.number().int().positive() });
 
+export const downloadStartSchema = z.object({
+  projectId: projectIdSchema,
+  /** One track, using its stored YouTube source even if it scored low. Omitted: every track not downloaded yet. */
+  trackId: trackIdSchema.optional(),
+});
+
+export const folderPurposeSchema = z.enum(['library', 'tools']);
+
+export const audioFormatSchema = z.enum(['mp3-320', 'm4a']);
+export type AudioFormat = z.infer<typeof audioFormatSchema>;
+
+export type DownloadStart = z.infer<typeof downloadStartSchema>;
+export type FolderPurpose = z.infer<typeof folderPurposeSchema>;
 export type MatchStart = z.infer<typeof matchStartSchema>;
 export type SelectCandidate = z.infer<typeof selectCandidateSchema>;
 
@@ -52,6 +77,10 @@ export const settingsSchema = z
     searchTimeoutSeconds: z.number().int().min(5).max(120),
     highConfidenceThreshold: z.number().int().min(1).max(100),
     reviewThreshold: z.number().int().min(0).max(99),
+    youtubeDownloads: z.boolean(),
+    /** Folder holding yt-dlp.exe and ffmpeg.exe. Null: use the system PATH. */
+    toolsFolder: z.string().max(1024).nullable(),
+    audioFormat: audioFormatSchema,
   })
   .refine((s) => s.reviewThreshold < s.highConfidenceThreshold, {
     message: 'Review threshold must be lower than the high-confidence threshold.',
@@ -65,6 +94,9 @@ export const settingsPatchSchema = z
     searchTimeoutSeconds: z.number(),
     highConfidenceThreshold: z.number(),
     reviewThreshold: z.number(),
+    youtubeDownloads: z.boolean(),
+    toolsFolder: z.string().max(1024).nullable(),
+    audioFormat: audioFormatSchema,
   })
   .partial()
   .strict();
@@ -78,4 +110,7 @@ export const DEFAULT_SETTINGS: Settings = {
   searchTimeoutSeconds: 15,
   highConfidenceThreshold: 90,
   reviewThreshold: 70,
+  youtubeDownloads: false,
+  toolsFolder: null,
+  audioFormat: 'mp3-320',
 };

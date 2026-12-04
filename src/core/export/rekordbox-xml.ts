@@ -1,0 +1,83 @@
+import type { SectionLabel } from '../../shared/types/api';
+import type { ExportTrack } from './types';
+
+/** Hot cue colors by section, so a deck shows the track's shape at a glance. */
+const SECTION_RGB: Record<SectionLabel, [number, number, number]> = {
+  intro: [40, 226, 20],
+  main: [255, 140, 0],
+  build: [230, 200, 0],
+  drop: [230, 40, 40],
+  breakdown: [48, 90, 255],
+  outro: [180, 50, 255],
+};
+
+const escape = (text: string) =>
+  text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]!).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+
+/** rekordbox Location: file://localhost/C:/Music/My%20Song.mp3, each path segment percent-encoded. */
+export function fileUri(filePath: string): string {
+  const segments = filePath.replace(/\\/g, '/').split('/');
+  const encoded = segments.map((s, i) => (i === 0 && /^[A-Za-z]:$/.test(s) ? s : encodeURIComponent(s)));
+  const path = encoded.join('/');
+  return `file://localhost${path.startsWith('/') ? '' : '/'}${path}`;
+}
+
+const attrs = (pairs: Record<string, string | number>) =>
+  Object.entries(pairs)
+    .map(([k, v]) => `${k}="${escape(String(v))}"`)
+    .join(' ');
+
+/**
+ * The beat grid and cue points of one track. Cues are POSITION_MARK elements: Type 0 (cue), Num 0-7 for hot cues
+ * A-H with a section color, -1 for memory cues. The editor phase will pass the user's cues here in place of detected ones.
+ */
+function trackChildren(t: ExportTrack): string[] {
+  const a = t.analysis;
+  if (!a) return [];
+  // The grid keeps the precise BPM so beats stay aligned across the whole track; only the shown BPM is rounded.
+  const tempo = `<TEMPO ${attrs({ Inizio: a.grid.firstDownbeatSec.toFixed(3), Bpm: a.bpm.toFixed(2), Metro: `${a.grid.beatsPerBar}/4`, Battito: 1 })}/>`;
+  const marks = (a.cues?.points ?? []).map((p) => {
+    const base = { Name: p.name, Type: 0, Start: p.startSec.toFixed(3), Num: p.kind === 'hot' && p.slot !== null ? p.slot : -1 };
+    const [Red, Green, Blue] = SECTION_RGB[p.section];
+    return `<POSITION_MARK ${attrs(p.kind === 'hot' ? { ...base, Red, Green, Blue } : base)}/>`;
+  });
+  return [tempo, ...marks];
+}
+
+/** rekordbox XML with every track in the collection and one playlist in playlist order. */
+export function buildRekordboxXml(playlistName: string, tracks: ExportTrack[]): string {
+  const lines = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<DJ_PLAYLISTS Version="1.0.0">',
+    `  <PRODUCT ${attrs({ Name: 'Local Playlist Matcher', Version: '1.0', Company: '' })}/>`,
+    `  <COLLECTION Entries="${tracks.length}">`,
+  ];
+  tracks.forEach((t, i) => {
+    const track = attrs({
+      TrackID: i + 1,
+      Name: t.title,
+      Artist: t.artist,
+      Album: t.album ?? '',
+      TotalTime: t.durationMs === null ? 0 : Math.round(t.durationMs / 1000),
+      AverageBpm: t.analysis ? Math.round(t.analysis.bpm).toFixed(2) : '0.00',
+      Tonality: t.analysis?.key ?? '',
+      Location: fileUri(t.filePath),
+    });
+    const children = trackChildren(t);
+    if (children.length === 0) lines.push(`    <TRACK ${track}/>`);
+    else lines.push(`    <TRACK ${track}>`, ...children.map((c) => `      ${c}`), '    </TRACK>');
+  });
+  lines.push(
+    '  </COLLECTION>',
+    '  <PLAYLISTS>',
+    '    <NODE Type="0" Name="ROOT" Count="1">',
+    `      <NODE ${attrs({ Name: playlistName, Type: 1, KeyType: 0, Entries: tracks.length })}>`,
+    ...tracks.map((_, i) => `        <TRACK Key="${i + 1}"/>`),
+    '      </NODE>',
+    '    </NODE>',
+    '  </PLAYLISTS>',
+    '</DJ_PLAYLISTS>',
+    '',
+  );
+  return lines.join('\n');
+}

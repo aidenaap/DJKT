@@ -1,4 +1,5 @@
 import type { Settings } from '../../shared/validation/schemas';
+import { RIGHTS_NOTICE } from '../../shared/constants/download-status';
 import { el, errorMessage } from '../components/dom';
 
 type NumberKey = 'searchTimeoutSeconds' | 'highConfidenceThreshold' | 'reviewThreshold';
@@ -32,10 +33,15 @@ export async function renderSettings(root: HTMLElement): Promise<void> {
   const status = el('p', { role: 'status', 'aria-live': 'polite', class: 'text-ink-soft' });
 
   const themeOptions = (['system', 'light', 'dark'] as const).map((value) => {
-    const radio = el('input', { type: 'radio', name: 'theme', id: `theme-${value}`, value });
+    const radio = el('input', { type: 'radio', name: 'theme', id: `theme-${value}`, value, class: 'choice-radio' });
     radio.checked = settings.theme === value;
     const text = { system: 'Match Windows', light: 'Light', dark: 'Dark' }[value];
-    return el('div', { class: 'flex items-center gap-2' }, radio, el('label', { for: `theme-${value}` }, text));
+    return el(
+      'label',
+      { for: `theme-${value}`, class: 'choice-card' },
+      el('span', { class: 'theme-swatch', 'data-theme': value, 'aria-hidden': 'true' }),
+      el('span', { class: 'choice-row' }, radio, text),
+    );
   });
 
   const folderText = el('p', { id: 'library-folder', class: 'break-all tabular-nums' });
@@ -43,11 +49,59 @@ export async function renderSettings(root: HTMLElement): Promise<void> {
   showFolder();
   const chooseFolder = el('button', { type: 'button', class: 'btn btn-secondary btn-sm', 'aria-describedby': 'library-folder' }, 'Choose folder');
   chooseFolder.addEventListener('click', async () => {
-    const folder = await window.api.dialog.chooseFolder();
+    const folder = await window.api.dialog.chooseFolder('library');
     if (folder === null) return;
     settings = await window.api.settings.update({ libraryFolder: folder });
     showFolder();
-    status.textContent = 'Library folder saved.';
+    status.textContent = 'Base library folder saved.';
+  });
+
+  const downloadsToggle = el('input', { type: 'checkbox', role: 'switch', id: 'youtube-downloads', name: 'youtubeDownloads', class: 'switch-input', 'aria-describedby': 'rights-notice' });
+  downloadsToggle.checked = settings.youtubeDownloads;
+
+  const formatOptions = (
+    [
+      ['mp3-320', 'MP3, 320 kbps (max)', 'Plays in every DJ app. Re-encoded from YouTube’s stream, so it cannot sound better than the source.'],
+      ['m4a', 'M4A, original (no re-encode)', 'YouTube’s AAC stream copied as-is. Smaller, with no extra quality loss.'],
+    ] as const
+  ).map(([value, label, hint]) => {
+    const radio = el('input', { type: 'radio', name: 'audioFormat', id: `format-${value}`, value, 'aria-describedby': `format-${value}-hint` });
+    radio.checked = settings.audioFormat === value;
+    return el(
+      'div',
+      { class: 'flex items-start gap-2' },
+      radio,
+      el('div', {}, el('label', { for: `format-${value}` }, label), el('p', { id: `format-${value}-hint`, class: 'text-base text-ink-soft' }, hint)),
+    );
+  });
+
+  const toolsText = el('p', { id: 'tools-folder', class: 'break-all tabular-nums' });
+  const toolsStatus = el('p', { role: 'status', 'aria-live': 'polite', class: 'font-semibold' });
+  const usePath = el('button', { type: 'button', class: 'btn btn-secondary btn-sm' }, 'Use system PATH');
+  const showTools = () => {
+    toolsText.textContent = settings.toolsFolder ?? 'Using yt-dlp and ffmpeg from the system PATH.';
+    usePath.hidden = settings.toolsFolder === null;
+  };
+  showTools();
+  const chooseTools = el('button', { type: 'button', class: 'btn btn-secondary btn-sm', 'aria-describedby': 'tools-folder' }, 'Choose folder');
+  chooseTools.addEventListener('click', async () => {
+    const folder = await window.api.dialog.chooseFolder('tools');
+    if (folder === null) return;
+    settings = await window.api.settings.update({ toolsFolder: folder });
+    showTools();
+    toolsStatus.textContent = 'Tools folder saved. Check the tools to confirm they run.';
+  });
+  usePath.addEventListener('click', async () => {
+    settings = await window.api.settings.update({ toolsFolder: null });
+    showTools();
+    toolsStatus.textContent = 'Using the system PATH.';
+  });
+  const checkTools = el('button', { type: 'button', class: 'btn btn-secondary btn-sm' }, 'Check tools');
+  checkTools.addEventListener('click', async () => {
+    toolsStatus.textContent = 'Checking…';
+    const found = await window.api.downloads.checkTools();
+    const line = (name: string, version: string | null) => (version ? `${name} ${version} found.` : `${name} not found.`);
+    toolsStatus.textContent = `${line('yt-dlp', found.ytdlp)} ${line('ffmpeg', found.ffmpeg)}`;
   });
 
   const fields = {
@@ -58,21 +112,51 @@ export async function renderSettings(root: HTMLElement): Promise<void> {
 
   const form = el(
     'form',
-    { class: 'flex max-w-[68ch] flex-col gap-10', novalidate: '' },
-    el('fieldset', { class: 'flex flex-col gap-3' }, el('legend', { class: 'mb-2 text-2xl font-bold font-condensed' }, 'Theme'), ...themeOptions),
+    { class: 'flex max-w-[68ch] flex-col gap-10 xl:max-w-5xl', novalidate: '' },
     el(
       'section',
       { 'aria-labelledby': 'library-heading', class: 'flex flex-col gap-3' },
-      el('h2', { id: 'library-heading' }, 'Library folder'),
-      el('p', { class: 'text-base text-ink-soft' }, 'Where organized audio files will be saved.'),
+      el('h2', { id: 'library-heading' }, 'Base library folder'),
+      el(
+        'p',
+        { class: 'text-base text-ink-soft' },
+        'Downloads are saved here, in a subfolder for each project named after the project.',
+      ),
       folderText,
       el('div', {}, chooseFolder),
     ),
     el(
       'fieldset',
-      { class: 'flex flex-col gap-6' },
-      el('legend', { class: 'mb-2 text-2xl font-bold font-condensed' }, 'Matching'),
-      ...Object.values(fields).map((f) => f.wrapper),
+      {},
+      el('legend', { class: 'mb-4 text-2xl font-bold font-condensed' }, 'Matching'),
+      el('div', { class: 'grid gap-6 xl:grid-cols-3' }, ...Object.values(fields).map((f) => f.wrapper)),
+    ),
+    el(
+      'fieldset',
+      { class: 'flex max-w-[68ch] flex-col gap-4' },
+      el('legend', { class: 'mb-2 text-2xl font-bold font-condensed' }, 'YouTube downloads'),
+      el(
+        'label',
+        { for: 'youtube-downloads', class: 'flex cursor-pointer items-center gap-4 font-semibold' },
+        downloadsToggle,
+        'Find and download audio from YouTube',
+      ),
+      el('p', { id: 'rights-notice', class: 'font-semibold' }, RIGHTS_NOTICE),
+      el('fieldset', { class: 'flex flex-col gap-3' }, el('legend', { class: 'mb-1 font-condensed font-semibold' }, 'Audio format'), ...formatOptions),
+      el(
+        'p',
+        { class: 'text-base text-ink-soft' },
+        'Needs yt-dlp and ffmpeg (yt-dlp also needs Deno for YouTube). Install them with winget: yt-dlp.yt-dlp, Gyan.FFmpeg and DenoLand.Deno, or put yt-dlp.exe and ffmpeg.exe in one folder and choose it below.',
+      ),
+      toolsText,
+      el('div', { class: 'flex flex-wrap gap-4' }, chooseTools, usePath, checkTools),
+      toolsStatus,
+    ),
+    el(
+      'fieldset',
+      {},
+      el('legend', { class: 'mb-4 text-2xl font-bold font-condensed' }, 'Theme'),
+      el('div', { class: 'grid max-w-[68ch] gap-4 xl:max-w-none xl:grid-cols-3' }, ...themeOptions),
     ),
     el('div', {}, el('button', { type: 'submit', class: 'btn btn-primary' }, 'Save settings')),
   );
@@ -89,6 +173,8 @@ export async function renderSettings(root: HTMLElement): Promise<void> {
       searchTimeoutSeconds: fields.searchTimeoutSeconds.input.valueAsNumber,
       highConfidenceThreshold: fields.highConfidenceThreshold.input.valueAsNumber,
       reviewThreshold: fields.reviewThreshold.input.valueAsNumber,
+      youtubeDownloads: downloadsToggle.checked,
+      audioFormat: (form.querySelector<HTMLInputElement>('input[name="audioFormat"]:checked')?.value ?? 'mp3-320') as Settings['audioFormat'],
     };
     try {
       settings = await window.api.settings.update(patch);

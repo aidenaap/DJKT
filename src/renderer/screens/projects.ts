@@ -1,5 +1,6 @@
 import type { Project } from '../../shared/types/api';
 import { el, errorMessage } from '../components/dom';
+import { refreshProjectNav } from '../components/project-nav';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -33,6 +34,7 @@ export async function renderProjects(root: HTMLElement): Promise<void> {
       error.textContent = '';
       status.textContent = `Created “${project.name}”.`;
       await refresh();
+      void refreshProjectNav();
     } catch (e) {
       input.setAttribute('aria-invalid', 'true');
       error.textContent = errorMessage(e);
@@ -49,6 +51,7 @@ export async function renderProjects(root: HTMLElement): Promise<void> {
       status.textContent = `Could not delete the project: ${errorMessage(e)}`;
     }
     await refresh();
+    void refreshProjectNav();
   }
 
   async function refresh(): Promise<void> {
@@ -63,32 +66,36 @@ export async function renderProjects(root: HTMLElement): Promise<void> {
       del.addEventListener('click', () => void remove(p));
       return el(
         'tr',
-        { class: 'border-b border-ink/15' },
-        el('th', { scope: 'row', class: 'py-3 pr-6 text-left font-semibold' }, el('a', { href: `#/projects/${p.id}`, class: 'text-link' }, p.name)),
-        el('td', { class: 'py-3 pr-6 tabular-nums' }, dateFormat.format(new Date(p.createdAt))),
-        el('td', { class: 'py-3 pr-6 tabular-nums' }, dateFormat.format(new Date(p.updatedAt))),
-        el('td', { class: 'py-3 text-right' }, del),
+        {},
+        el('th', { scope: 'row', class: 'font-semibold' }, el('a', { href: `#/projects/${p.id}`, class: 'text-link' }, p.name)),
+        el('td', { class: 'tabular-nums text-ink-soft' }, dateFormat.format(new Date(p.createdAt))),
+        el('td', { class: 'tabular-nums text-ink-soft' }, dateFormat.format(new Date(p.updatedAt))),
+        el('td', { class: 'num' }, del),
       );
     });
     listRegion.replaceChildren(
       heading,
       el(
-        'table',
-        { class: 'w-full max-w-4xl border-collapse' },
-        el('caption', { class: 'sr-only' }, 'Saved projects, most recently updated first'),
+        'div',
+        { class: 'table-shell max-w-4xl' },
         el(
-          'thead',
-          {},
+          'table',
+          { class: 'data-table' },
+          el('caption', { class: 'sr-only' }, 'Saved projects, most recently updated first'),
           el(
-            'tr',
-            { class: 'border-b-2 border-ink text-left font-condensed' },
-            el('th', { scope: 'col', class: 'py-2 pr-6' }, 'Name'),
-            el('th', { scope: 'col', class: 'py-2 pr-6' }, 'Created'),
-            el('th', { scope: 'col', class: 'py-2 pr-6' }, 'Updated'),
-            el('th', { scope: 'col', class: 'py-2' }, el('span', { class: 'sr-only' }, 'Actions')),
+            'thead',
+            {},
+            el(
+              'tr',
+              {},
+              el('th', { scope: 'col' }, 'Name'),
+              el('th', { scope: 'col' }, 'Created'),
+              el('th', { scope: 'col' }, 'Updated'),
+              el('th', { scope: 'col' }, el('span', { class: 'sr-only' }, 'Actions')),
+            ),
           ),
+          el('tbody', {}, ...rows),
         ),
-        el('tbody', {}, ...rows),
       ),
     );
   }
@@ -104,7 +111,7 @@ export async function renderProjects(root: HTMLElement): Promise<void> {
         el(
           'p',
           { class: 'max-w-[60ch] text-ink-soft' },
-          'Each project holds one playlist and its matching history, stored only on this PC. Open a project to import a CSV or JSON playlist export. This app never downloads audio from streaming services.',
+          'Each project holds one playlist and its matching history, stored only on this PC. Open a project to import a CSV or JSON playlist export. Audio is downloaded from YouTube only if you turn that on in Settings.',
         ),
       ),
       form,

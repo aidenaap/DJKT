@@ -3,3 +3,6 @@ out/
 dist/
 *.log
 *.tsbuildinfo
+analyzer/.venv/
+analyzer/build/
+__pycache__/

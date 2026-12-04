@@ -1,4 +1,4 @@
-import type { ColumnMapping, ImportCommit, ImportFile, MatchStart, SelectCandidate, Settings, SettingsPatch } from '../validation/schemas';
+import type { AnalysisEdit, ColumnMapping, DownloadStart, ExportStart, FolderPurpose, ImportCommit, ImportFile, MatchStart, SelectCandidate, Settings, SettingsPatch } from '../validation/schemas';
 
 export interface Project {
   id: number;
@@ -21,6 +21,71 @@ export interface Track {
   matchManual: boolean;
   matchMessage: string | null;
   bestCandidate: { title: string; artist: string; score: number; sourceUrl: string } | null;
+  /** YouTube source and download outcome. Null until downloads have been run for this track. */
+  download: TrackDownload | null;
+  /** BPM, beat grid and key of the downloaded file. Null until it has been analyzed. */
+  analysis: TrackAnalysis | null;
+}
+
+/** As returned by the analyzer helper (analyzer/audio_analyzer/analyze.py). Confidences are 0–1. */
+export interface AnalysisResult {
+  analyzerVersion: number;
+  durationSec: number;
+  /** Constant tempo across the track, to 2 decimals. */
+  bpm: number;
+  bpmConfidence: number;
+  /** Constant grid: beat n is at firstBeatSec + n * 60 / bpm; bars start at firstDownbeatSec. */
+  grid: { firstBeatSec: number; firstDownbeatSec: number; beatsPerBar: number; downbeatConfidence: number };
+  /** ID3 TKEY spelling, e.g. "F#m". */
+  key: string;
+  /** e.g. "11A". */
+  camelot: string;
+  keyConfidence: number;
+  /** The grid or key is uncertain; the user should check by ear. */
+  lowConfidence: boolean;
+  /** The user set or confirmed the BPM and key in track details. Kept when the track is analyzed again. */
+  edited?: boolean;
+  /** Phrases, sections and cue points. Missing in results from analyzer version 1. */
+  cues?: CueAnalysis;
+}
+
+export type SectionLabel = 'intro' | 'main' | 'build' | 'drop' | 'breakdown' | 'outro';
+
+/** A cue on a downbeat. Hot cues use slots 0-7 (A-H); memory cues have no slot. */
+export interface CuePoint {
+  name: string;
+  kind: 'hot' | 'memory';
+  slot: number | null;
+  startSec: number;
+  section: SectionLabel;
+}
+
+/** Detected by the analyzer. User edits will be stored apart from this, so re-analysis never replaces them. */
+export interface CueAnalysis {
+  confidence: number;
+  /** Phrases were unclear or no drop was found; the user should check the cues. */
+  lowConfidence: boolean;
+  sections: { label: SectionLabel; startSec: number; bars: number }[];
+  points: CuePoint[];
+}
+
+export interface TrackAnalysis {
+  status: 'done' | 'failed';
+  result: AnalysisResult | null;
+  /** TBPM and TKEY were saved in the file (MP3 only). */
+  tagsWritten: boolean;
+  message: string | null;
+}
+
+/** done: audio saved. needs-review: a video was found but scored too low to download without the user. */
+export type DownloadStatus = 'done' | 'needs-review' | 'not-found' | 'failed';
+
+export interface TrackDownload {
+  status: DownloadStatus;
+  /** Best YouTube video, with title and artist as read from the video title. Null when none was found. */
+  source: { title: string; artist: string; durationMs: number | null; score: number; reasons: ScoreReason[]; url: string } | null;
+  filePath: string | null;
+  message: string | null;
 }
 
 /** pending: not searched yet. failed: the source could not be reached. confirmed: chosen by the user. */
@@ -61,6 +126,27 @@ export interface MatchProgress {
   message: string | null;
 }
 
+/** Same shape as matching progress; track is the row that just finished downloading. */
+export type DownloadProgress = MatchProgress;
+/** Same shape as matching progress; track is the row that was just analyzed. */
+export type AnalysisProgress = MatchProgress;
+
+/** Files written by an export. zipPath is null when no zip was asked for. */
+export interface ExportResult {
+  xmlPath: string;
+  m3uPath: string;
+  zipPath: string | null;
+  tracks: number;
+  /** Tracks exported with BPM, key and beat grid. */
+  analyzed: number;
+}
+
+/** Installed versions, or null when the tool could not be run. */
+export interface ToolCheck {
+  ytdlp: string | null;
+  ffmpeg: string | null;
+}
+
 export type SourceType = 'spotify-account-export' | 'csv' | 'json';
 
 export type ImportPreview =
@@ -72,7 +158,7 @@ export type ImportPreview =
   /** Unrecognized CSV: the user maps columns, then commits with that mapping. */
   | { status: 'needs-mapping'; headers: string[]; sampleRows: string[][] };
 
-export type { ColumnMapping, ImportCommit, ImportFile, MatchStart, SelectCandidate };
+export type { AnalysisEdit, ColumnMapping, DownloadStart, ExportStart, FolderPurpose, ImportCommit, ImportFile, MatchStart, SelectCandidate };
 
 /** The only surface the renderer can reach. Exposed by the preload as `window.api`. */
 export interface Api {
@@ -103,11 +189,36 @@ export interface Api {
     /** Returns an unsubscribe function. */
     onProgress(listener: (progress: MatchProgress) => void): () => void;
   };
+  downloads: {
+    /** Starts a background run and resolves with how many tracks it will process. Requires YouTube downloads on. */
+    start(request: DownloadStart): Promise<number>;
+    cancel(projectId: number): Promise<void>;
+    current(projectId: number): Promise<DownloadProgress | null>;
+    /** Shows the track's downloaded file in File Explorer. */
+    reveal(trackId: number): Promise<void>;
+    checkTools(): Promise<ToolCheck>;
+    onProgress(listener: (progress: DownloadProgress) => void): () => void;
+  };
+  analysis: {
+    /** Analyzes downloaded tracks that are new, changed or failed. Resolves with how many it will analyze. */
+    start(projectId: number): Promise<number>;
+    cancel(projectId: number): Promise<void>;
+    current(projectId: number): Promise<AnalysisProgress | null>;
+    /** Saves the user's BPM and key (or confirms them), rewrites MP3 tags and clears Check. */
+    edit(request: AnalysisEdit): Promise<Track>;
+    onProgress(listener: (progress: AnalysisProgress) => void): () => void;
+  };
+  exports: {
+    /** Writes rekordbox.xml and an .m3u8 for the project's downloaded tracks, plus a zip when asked. */
+    start(request: ExportStart): Promise<ExportResult>;
+    /** Shows the project's latest export in File Explorer. */
+    reveal(projectId: number): Promise<void>;
+  };
   settings: {
     get(): Promise<Settings>;
     update(patch: SettingsPatch): Promise<Settings>;
   };
   dialog: {
-    chooseFolder(): Promise<string | null>;
+    chooseFolder(purpose: FolderPurpose): Promise<string | null>;
   };
 }
