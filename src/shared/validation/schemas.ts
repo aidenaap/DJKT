@@ -101,6 +101,12 @@ export const folderPurposeSchema = z.enum(['library', 'tools']);
 export const audioFormatSchema = z.enum(['mp3-320', 'm4a']);
 export type AudioFormat = z.infer<typeof audioFormatSchema>;
 
+/** One-octave tempo ranges, min to max BPM. A tempo outside the chosen one is reported at its half or double. */
+export const BPM_RANGES = ['70-140', '78-156', '88-176'] as const;
+export const bpmRangeSchema = z.enum(BPM_RANGES);
+export type BpmRange = z.infer<typeof bpmRangeSchema>;
+export const bpmBounds = (range: BpmRange) => range.split('-').map(Number) as [min: number, max: number];
+
 export type DownloadStart = z.infer<typeof downloadStartSchema>;
 export type FolderPurpose = z.infer<typeof folderPurposeSchema>;
 export type MatchStart = z.infer<typeof matchStartSchema>;
@@ -121,6 +127,7 @@ export const settingsSchema = z
     /** Folder holding yt-dlp.exe and ffmpeg.exe. Null: use the system PATH. */
     toolsFolder: z.string().max(1024).nullable(),
     audioFormat: audioFormatSchema,
+    bpmRange: bpmRangeSchema,
   })
   .refine((s) => s.reviewThreshold < s.highConfidenceThreshold, {
     message: 'Review threshold must be lower than the high-confidence threshold.',
@@ -137,6 +144,7 @@ export const settingsPatchSchema = z
     youtubeDownloads: z.boolean(),
     toolsFolder: z.string().max(1024).nullable(),
     audioFormat: audioFormatSchema,
+    bpmRange: bpmRangeSchema,
   })
   .partial()
   .strict();
@@ -153,4 +161,5 @@ export const DEFAULT_SETTINGS: Settings = {
   youtubeDownloads: false,
   toolsFolder: null,
   audioFormat: 'mp3-320',
+  bpmRange: '70-140',
 };

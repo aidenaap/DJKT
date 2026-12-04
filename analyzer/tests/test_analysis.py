@@ -36,15 +36,16 @@ class AnalysisTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.dir.cleanup()
 
-    def analyze(self, y, name='t.flac'):
+    def analyze(self, y, name='t.flac', bpm_range=(70.0, 140.0)):
         path = os.path.join(self.dir.name, name)
         sf.write(path, y, SR)
-        return analyze_file(path)
+        return analyze_file(path, bpm_range=bpm_range)
 
     def test_known_tracks(self):
         for bpm, tonic, minor, key, camelot in CASES:
             with self.subTest(bpm=bpm, key=key):
-                r = self.analyze(make_track(bpm, tonic, minor))
+                # The preset range that holds this tempo.
+                r = self.analyze(make_track(bpm, tonic, minor), bpm_range=(70.0, 140.0) if bpm < 140 else (88.0, 176.0))
                 period = 60 / bpm
                 self.assertAlmostEqual(r['bpm'], bpm, delta=0.01)
                 self.assertGreater(r['bpmConfidence'], 0.9)
@@ -54,6 +55,15 @@ class AnalysisTest(unittest.TestCase):
                 self.assertLess(abs((r['grid']['firstDownbeatSec'] - OFFSET + bar / 2) % bar - bar / 2), 0.015)
                 self.assertEqual((r['key'], r['camelot']), (key, camelot))
                 self.assertFalse(r['lowConfidence'])
+
+    def test_tempo_folds_into_range(self):
+        # Half and double tempos are one track's answer in a one-octave range.
+        for bpm, bpm_range, expected in [(150.0, (70.0, 140.0), 75.0), (74.0, (78.0, 156.0), 148.0), (174.0, (70.0, 140.0), 87.0)]:
+            with self.subTest(bpm=bpm, bpm_range=bpm_range):
+                r = self.analyze(make_track(bpm, 0, False), bpm_range=bpm_range)
+                self.assertAlmostEqual(r['bpm'], expected, delta=0.01)
+                period = 60 / bpm
+                self.assertLess(abs((r['grid']['firstBeatSec'] - OFFSET + period / 2) % period - period / 2), 0.015)
 
     def test_mp3_decodes(self):
         r = self.analyze(make_track(124.0, 9, True, seconds=60), 't.mp3')

@@ -8,8 +8,8 @@ from .audio import SR
 
 HOP = 256
 FPS = SR / HOP
-# Tempo search range, the usual DJ software default.
-BPM_MIN, BPM_MAX = 78.0, 180.0
+# Default tempo range: one octave, so half and double tempos fold into it and each track has one answer.
+BPM_RANGE = (70.0, 140.0)
 HARMONICS = 4
 BEATS_PER_BAR = 4
 SEGMENT_SEC = 20.0
@@ -62,20 +62,34 @@ def _phase(env: np.ndarray, t: np.ndarray, f: float) -> tuple[float, float]:
     return first_beat, float(agreement / (weights.sum() + 1e-12))
 
 
-def beat_grid(full: np.ndarray, bass: np.ndarray) -> dict:
-    """Constant grid fitted to the whole track: BPM to about ±0.01, first beat, and grid confidence."""
+def beat_grid(full: np.ndarray, bass: np.ndarray, bpm_range: tuple[float, float] = BPM_RANGE) -> dict:
+    """Constant grid fitted to the whole track: BPM to about ±0.01, first beat, and grid confidence.
+    bpm_range is the user's [min, max) tempo range; a tempo outside it is reported at its half or double."""
     t = np.arange(len(full)) / FPS
     env = full - full.mean()
-    # Whole DJ range, weighted like librosa's tempo prior (log-normal around 120 BPM, one octave wide) to settle near-ties.
-    bpms = np.arange(BPM_MIN, BPM_MAX, 0.05)
-    rough = float(bpms[np.argmax(_spectrum(env, bpms) * np.exp(-0.5 * np.log2(bpms / 120.0) ** 2))])
+    lo, hi = bpm_range
+    # Weighted like librosa's tempo prior (log-normal around the range's middle, one octave wide) to settle near-ties.
+    bpms = np.arange(lo, hi, 0.05)
+    rough = float(bpms[np.argmax(_spectrum(env, bpms) * np.exp(-0.5 * np.log2(bpms / np.sqrt(lo * hi)) ** 2))])
     bpm = _search(env, rough, 0.1, 0.005)
     bpm = _search(env, bpm, 0.01, 0.0005)
-    # Kicks sit on the beat while off-beat hi-hats often dominate the full band, so the phase comes from the bass when it is steady.
-    first_beat, confidence = _phase(bass, t, bpm / 60.0)
-    if confidence < 0.6:
-        first_beat, confidence = max((first_beat, confidence), _phase(full, t, bpm / 60.0), key=lambda p: p[1])
+    first_beat, confidence = _grid_phase(full, bass, t, bpm / 60.0)
+    # A tempo folded down from double has every other beat missing from the grid, which blurs its phase. The double
+    # tempo's phase is sharp: snap to its nearest beat when that is a small correction.
+    half = 30.0 / bpm
+    double_beat, double_confidence = _grid_phase(full, bass, t, bpm / 30.0)
+    shift = (double_beat - first_beat + half / 2) % half - half / 2
+    if double_confidence >= 0.6 and abs(shift) < half / 4:
+        first_beat = (first_beat + shift) % (2 * half)
     return {'bpm': bpm, 'firstBeatSec': first_beat, 'confidence': confidence}
+
+
+def _grid_phase(full: np.ndarray, bass: np.ndarray, t: np.ndarray, f: float) -> tuple[float, float]:
+    # Kicks sit on the beat while off-beat hi-hats often dominate the full band, so the phase comes from the bass when it is steady.
+    first_beat, confidence = _phase(bass, t, f)
+    if confidence < 0.6:
+        first_beat, confidence = max((first_beat, confidence), _phase(full, t, f), key=lambda p: p[1])
+    return first_beat, confidence
 
 
 def downbeat(grid: dict, bass: np.ndarray, power: np.ndarray, duration: float) -> tuple[float, float]:

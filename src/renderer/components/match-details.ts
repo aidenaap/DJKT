@@ -220,7 +220,7 @@ export function openMatchDetails(initial: Track, { projectId, onChange, lock }: 
   function analysisEditor(r: NonNullable<NonNullable<Track['analysis']>['result']>): HTMLElement {
     const bpm = el('input', { id: 'edit-bpm', type: 'number', min: '40', max: '250', step: '0.01', class: 'field-input w-32', 'aria-describedby': 'edit-bpm-error' });
     bpm.value = String(Math.round(r.bpm * 100) / 100);
-    const key = el('select', { id: 'edit-key', class: 'field-input w-40' }, ...KEYS.map(([k, c]) => el('option', { value: k }, `${k} (${c})`)));
+    const key = el('select', { id: 'edit-key', class: 'field-input w-40' }, ...KEYS.map(([k]) => el('option', { value: k }, k)));
     key.value = r.key;
     const error = el('p', { id: 'edit-bpm-error', class: 'field-error' });
     const half = el('button', { type: 'button', class: 'btn btn-secondary btn-sm' }, 'Half');
@@ -273,7 +273,7 @@ export function openMatchDetails(initial: Track, { projectId, onChange, lock }: 
             'dl',
             { class: 'detail-grid' },
             fact('BPM', `${Math.round(r.bpm)} · ${percent(r.bpmConfidence)}`),
-            fact('Key', `${r.key} (${r.camelot}) · ${percent(r.keyConfidence)}`),
+            fact('Key', `${r.key} · ${percent(r.keyConfidence)}`),
             fact('Energy', score(r.energy)),
             fact('Danceability', score(r.danceability)),
             fact('First beat', seconds(r.grid.firstBeatSec)),

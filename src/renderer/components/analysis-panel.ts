@@ -1,13 +1,10 @@
 import type { AnalysisProgress, Track } from '../../shared/types/api';
 import { el, errorMessage } from './dom';
-import type { RunLock } from './run-lock';
 
 interface Options {
   projectId: number;
   tracks: () => Track[];
   onTrack: (track: Track) => void;
-  /** Shared by the project's steps: one run at a time. */
-  lock: RunLock;
 }
 
 const downloaded = (t: Track) => t.download?.status === 'done';
@@ -24,9 +21,9 @@ function analysisState(all: Track[]): [status: string, label: string] {
   return ['done', 'Completed'];
 }
 
-/** Processing step 04: BPM, beat grid and key for downloaded tracks. */
-export function createAnalysisPanel({ projectId, tracks, onTrack, lock }: Options) {
-  const start = el('button', { type: 'button', class: 'btn btn-primary' });
+/** Processing card 03: BPM, beat grid and key for downloaded tracks. */
+export function createAnalysisPanel({ projectId, tracks, onTrack }: Options) {
+  const start = el('button', { type: 'button', class: 'btn btn-secondary' });
   const cancel = el('button', { type: 'button', class: 'btn btn-secondary', hidden: '' }, 'Cancel');
   const chip = el('span', { class: 'status-badge' });
   const bar = el('progress', { class: 'match-progress', max: '1', value: '0' });
@@ -35,30 +32,27 @@ export function createAnalysisPanel({ projectId, tracks, onTrack, lock }: Option
   const element = el(
     'section',
     { 'aria-labelledby': 'analysis-heading', class: 'panel' },
-    el('div', { class: 'panel-head' }, el('span', { class: 'step', 'aria-hidden': 'true' }, '04'), el('h2', { id: 'analysis-heading' }, 'BPM, key and hot cues')),
+    el('div', { class: 'panel-head' }, el('span', { class: 'step', 'aria-hidden': 'true' }, '03'), el('h2', { id: 'analysis-heading' }, 'BPM and key'), chip),
     el(
-      'div',
-      { class: 'panel-body' },
-      el(
-        'p',
-        { class: 'panel-text' },
-        'Measures each downloaded track’s tempo, beat grid, key, energy and danceability on your PC, then saves the BPM and key in the MP3’s tags so DJ software can read them. Unchanged files are not analyzed again. Tracks marked “Check” are uncertain; confirm them by ear.',
-      ),
+      'p',
+      { class: 'panel-text' },
+      'Measures each downloaded track’s tempo, beat grid and key on your PC, then saves the BPM and key in the MP3’s tags so DJ software can read them. Unchanged files are not analyzed again. Tracks marked “Check” are uncertain; confirm them by ear.',
     ),
-    el('div', { class: 'panel-controls' }, el('div', { class: 'panel-meter' }, el('div', { class: 'panel-meter-row' }, count, chip), bar), status, el('div', { class: 'panel-actions' }, start, cancel)),
+    el('div', { class: 'flex flex-col gap-2' }, count, bar),
+    status,
+    el('div', { class: 'panel-actions' }, start, cancel),
   );
 
   let running = false;
 
   function idle(): void {
     running = false;
-    lock.set('Analysis', false);
     const all = tracks();
     const ready = all.filter(downloaded).length;
     const done = all.filter((t) => t.analysis?.status === 'done').length;
     const pending = all.filter(needsAnalysis).length;
     start.textContent = pending ? `Analyze ${pending.toLocaleString()} track${pending === 1 ? '' : 's'}` : 'Check for changes';
-    start.disabled = ready === 0 || lock.blocks('Analysis');
+    start.disabled = ready === 0;
     start.hidden = false;
     cancel.hidden = true;
     cancel.disabled = false;
@@ -75,7 +69,6 @@ export function createAnalysisPanel({ projectId, tracks, onTrack, lock }: Option
     if (p.track) onTrack(p.track);
     if (p.state === 'running') {
       running = true;
-      lock.set('Analysis', true);
       start.hidden = true;
       cancel.hidden = false;
       chip.dataset['status'] = 'searching';
@@ -101,8 +94,7 @@ export function createAnalysisPanel({ projectId, tracks, onTrack, lock }: Option
 
   start.addEventListener('click', async () => {
     start.disabled = true;
-    lock.set('Analysis', true);
-    status.textContent = 'Starting the analyzer…';
+    status.textContent = 'Starting the analyzer… The first start can take a minute or two.';
     try {
       const total = await window.api.analysis.start(projectId);
       if (total > 0) show({ projectId, state: 'running', done: 0, total, currentTrackId: null, track: null, message: null });

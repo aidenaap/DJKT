@@ -97,7 +97,8 @@ app.whenReady().then(() => {
   const analyzer = createAnalyzer(analyzerCommand);
   const analysisRunner = createAnalysisRunner({
     analysis: createAnalysisRepository(db, tracks),
-    analyzer: { ready: analyzer.ready, analyze: (filePath) => analyzer.analyze(filePath, tools().ffmpeg) },
+    analyzer: { ready: analyzer.ready, analyze: (filePath, bpmRange) => analyzer.analyze(filePath, tools().ffmpeg, bpmRange) },
+    bpmRange: () => settings.get().bpmRange,
     writeTags,
     onProgress: (progress) => {
       for (const win of BrowserWindow.getAllWindows()) win.webContents.send(IPC.analysisProgress, progress);
@@ -116,6 +117,7 @@ app.whenReady().then(() => {
     if (BrowserWindow.getAllWindows().length === 0) mainWindow = createMainWindow();
   });
   app.on('will-quit', () => {
+    analysisRunner.quit();
     analyzer.stop();
     db.close();
   });

@@ -19,7 +19,8 @@ export interface AnalyzerInfo {
 
 /** A track this slow means the helper is stuck; it is restarted. */
 const TRACK_TIMEOUT_MS = 300_000;
-const START_TIMEOUT_MS = 60_000;
+// Covers a first start that compiles librosa, or clears a damaged cache and compiles again.
+const START_TIMEOUT_MS = 120_000;
 
 /** One stdout line: the start-up notice, or a reply to request `id`. */
 interface Message {
@@ -133,7 +134,8 @@ export function createAnalyzer(command: () => AnalyzerCommand) {
     ready,
 
     /** ffmpeg: used only for formats libsndfile cannot read, such as M4A. */
-    async analyze(filePath: string, ffmpeg: string): Promise<AnalysisResult> {
+    /** bpmRange: [min, max) BPM; tempos outside it come back halved or doubled. */
+    async analyze(filePath: string, ffmpeg: string, bpmRange: [number, number]): Promise<AnalysisResult> {
       await ready();
       const proc = child!;
       const id = nextId++;
@@ -144,7 +146,7 @@ export function createAnalyzer(command: () => AnalyzerCommand) {
           killTree(proc);
         }, TRACK_TIMEOUT_MS);
         pending.set(id, { resolve, reject, timer });
-        proc.stdin.write(`${JSON.stringify({ id, path: filePath, ffmpeg })}\n`);
+        proc.stdin.write(`${JSON.stringify({ id, path: filePath, ffmpeg, bpmRange })}\n`);
       });
     },
 
