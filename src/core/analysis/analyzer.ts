@@ -19,8 +19,8 @@ export interface AnalyzerInfo {
 
 /** A track this slow means the helper is stuck; it is restarted. */
 const TRACK_TIMEOUT_MS = 300_000;
-// Covers a first start that compiles librosa, or clears a damaged cache and compiles again.
-const START_TIMEOUT_MS = 120_000;
+// Covers compiling librosa (twice if the cache was damaged) and waiting for workers before falling back to one process.
+const START_TIMEOUT_MS = 180_000;
 
 /** One stdout line: the start-up notice, or a reply to request `id`. */
 interface Message {
