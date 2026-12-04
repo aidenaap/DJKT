@@ -2,6 +2,7 @@
 
 from . import ANALYZER_VERSION
 from .audio import SR, AnalysisError, load_mono
+from .cues import detect_cues
 from .key import detect_key
 from .rhythm import BEATS_PER_BAR, beat_grid, downbeat, onset_envelopes
 
@@ -20,6 +21,7 @@ def analyze_file(path: str, ffmpeg: str | None = None) -> dict:
     grid = beat_grid(full, bass)
     first_downbeat, downbeat_conf = downbeat(grid, bass, power, duration)
     key = detect_key(y)
+    cues = detect_cues(power, first_downbeat, grid['bpm'], duration, downbeat_conf)
     return {
         'analyzerVersion': ANALYZER_VERSION,
         'durationSec': round(duration, 3),
@@ -36,4 +38,6 @@ def analyze_file(path: str, ffmpeg: str | None = None) -> dict:
         'camelot': key['camelot'],
         'keyConfidence': round(key['confidence'], 3),
         'lowConfidence': grid['confidence'] < LOW_GRID or key['confidence'] < LOW_KEY,
+        # Detected phrases, sections and cue points. User edits are stored apart from this, so re-analysis never replaces them.
+        'cues': cues,
     }

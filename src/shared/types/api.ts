@@ -1,4 +1,4 @@
-import type { ColumnMapping, DownloadStart, FolderPurpose, ImportCommit, ImportFile, MatchStart, SelectCandidate, Settings, SettingsPatch } from '../validation/schemas';
+import type { AnalysisEdit, ColumnMapping, DownloadStart, ExportStart, FolderPurpose, ImportCommit, ImportFile, MatchStart, SelectCandidate, Settings, SettingsPatch } from '../validation/schemas';
 
 export interface Project {
   id: number;
@@ -43,6 +43,30 @@ export interface AnalysisResult {
   keyConfidence: number;
   /** The grid or key is uncertain; the user should check by ear. */
   lowConfidence: boolean;
+  /** The user set or confirmed the BPM and key in track details. Kept when the track is analyzed again. */
+  edited?: boolean;
+  /** Phrases, sections and cue points. Missing in results from analyzer version 1. */
+  cues?: CueAnalysis;
+}
+
+export type SectionLabel = 'intro' | 'main' | 'build' | 'drop' | 'breakdown' | 'outro';
+
+/** A cue on a downbeat. Hot cues use slots 0-7 (A-H); memory cues have no slot. */
+export interface CuePoint {
+  name: string;
+  kind: 'hot' | 'memory';
+  slot: number | null;
+  startSec: number;
+  section: SectionLabel;
+}
+
+/** Detected by the analyzer. User edits will be stored apart from this, so re-analysis never replaces them. */
+export interface CueAnalysis {
+  confidence: number;
+  /** Phrases were unclear or no drop was found; the user should check the cues. */
+  lowConfidence: boolean;
+  sections: { label: SectionLabel; startSec: number; bars: number }[];
+  points: CuePoint[];
 }
 
 export interface TrackAnalysis {
@@ -107,6 +131,16 @@ export type DownloadProgress = MatchProgress;
 /** Same shape as matching progress; track is the row that was just analyzed. */
 export type AnalysisProgress = MatchProgress;
 
+/** Files written by an export. zipPath is null when no zip was asked for. */
+export interface ExportResult {
+  xmlPath: string;
+  m3uPath: string;
+  zipPath: string | null;
+  tracks: number;
+  /** Tracks exported with BPM, key and beat grid. */
+  analyzed: number;
+}
+
 /** Installed versions, or null when the tool could not be run. */
 export interface ToolCheck {
   ytdlp: string | null;
@@ -124,7 +158,7 @@ export type ImportPreview =
   /** Unrecognized CSV: the user maps columns, then commits with that mapping. */
   | { status: 'needs-mapping'; headers: string[]; sampleRows: string[][] };
 
-export type { ColumnMapping, DownloadStart, FolderPurpose, ImportCommit, ImportFile, MatchStart, SelectCandidate };
+export type { AnalysisEdit, ColumnMapping, DownloadStart, ExportStart, FolderPurpose, ImportCommit, ImportFile, MatchStart, SelectCandidate };
 
 /** The only surface the renderer can reach. Exposed by the preload as `window.api`. */
 export interface Api {
@@ -170,7 +204,15 @@ export interface Api {
     start(projectId: number): Promise<number>;
     cancel(projectId: number): Promise<void>;
     current(projectId: number): Promise<AnalysisProgress | null>;
+    /** Saves the user's BPM and key (or confirms them), rewrites MP3 tags and clears Check. */
+    edit(request: AnalysisEdit): Promise<Track>;
     onProgress(listener: (progress: AnalysisProgress) => void): () => void;
+  };
+  exports: {
+    /** Writes rekordbox.xml and an .m3u8 for the project's downloaded tracks, plus a zip when asked. */
+    start(request: ExportStart): Promise<ExportResult>;
+    /** Shows the project's latest export in File Explorer. */
+    reveal(projectId: number): Promise<void>;
   };
   settings: {
     get(): Promise<Settings>;

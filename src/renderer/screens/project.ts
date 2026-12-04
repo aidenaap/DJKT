@@ -2,10 +2,12 @@ import type { Track } from '../../shared/types/api';
 import { createAnalysisPanel } from '../components/analysis-panel';
 import { el } from '../components/dom';
 import { createDownloadPanel, downloadsOffCard } from '../components/download-panel';
+import { createExportPanel } from '../components/export-panel';
 import { createImportPanel } from '../components/import-panel';
 import { openMatchDetails } from '../components/match-details';
 import { createMatchPanel } from '../components/match-panel';
 import { createPlaylistToolbar } from '../components/playlist-toolbar';
+import { createStepTabs } from '../components/step-tabs';
 import { createTrackTable, formatDuration } from '../components/track-table';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -33,14 +35,17 @@ export async function renderProject(root: HTMLElement, id: number): Promise<void
   document.title = `${project.name} | Local Playlist Matcher`;
 
   let tracks = await window.api.tracks.list(id);
-  const { youtubeDownloads } = await window.api.settings.get();
+  const { youtubeDownloads, audioFormat } = await window.api.settings.get();
   const refreshAll = () => {
     table.setTracks(tracks);
     toolbar.refresh();
     matchPanel.refresh();
     downloadPanel?.refresh();
     analysisPanel.refresh();
+    importPanel.refresh();
+    exportPanel.refresh();
     updateMeta();
+    showPlaylist();
   };
   const replaceTrack = (next: Track) => {
     tracks = tracks.map((t) => (t.id === next.id ? next : t));
@@ -59,10 +64,30 @@ export async function renderProject(root: HTMLElement, id: number): Promise<void
   });
   const matchPanel = createMatchPanel({ projectId: id, tracks: () => tracks, onTrack: replaceTrack, onCurrent: (trackId) => table.setCurrent(trackId) });
   const downloadPanel = youtubeDownloads
-    ? createDownloadPanel({ projectId: id, tracks: () => tracks, onTrack: replaceTrack, onCurrent: (trackId) => table.setDownloading(trackId) })
+    ? createDownloadPanel({ projectId: id, tracks: () => tracks, onTrack: replaceTrack, onCurrent: (trackId) => table.setDownloading(trackId), audioFormat })
     : null;
   const analysisPanel = createAnalysisPanel({ projectId: id, tracks: () => tracks, onTrack: replaceTrack });
-  const processing = el('div', { class: 'grid gap-4 xl:grid-cols-2' }, matchPanel.element, downloadPanel?.element ?? downloadsOffCard(), analysisPanel.element);
+  const exportPanel = createExportPanel({ projectId: id, tracks: () => tracks });
+  const importPanel = createImportPanel({
+    projectId: id,
+    currentCount: () => tracks.length,
+    onImported: async (next) => {
+      tracks = next;
+      project = (await window.api.projects.get(id)) ?? project; // import updates the project's timestamp
+      refreshAll();
+      steps.select(1);
+    },
+  });
+  const steps = createStepTabs(
+    [
+      { label: 'Import Playlist', panel: importPanel.element },
+      { label: 'Clean Titles', panel: matchPanel.element },
+      { label: 'Audio Downloads', panel: downloadPanel?.element ?? downloadsOffCard() },
+      { label: 'BPM and Key', panel: analysisPanel.element },
+      { label: 'Export', panel: exportPanel.element },
+    ],
+    tracks.length === 0 ? 0 : 1,
+  );
 
   // Header facts, all read from the saved tracks and project.
   const meta = el('dl', { class: 'project-meta' });
@@ -82,34 +107,20 @@ export async function renderProject(root: HTMLElement, id: number): Promise<void
     meta.replaceChildren(...items.map(([k, v]) => el('div', {}, el('dt', {}, k), el('dd', {}, v))));
   }
 
-  const review = el('section', { 'aria-labelledby': 'playlist-heading', class: 'flex flex-col gap-4' });
-  const replace = el('details', { class: 'flex flex-col gap-4' }, el('summary', { class: 'font-condensed text-xl font-semibold' }, 'Replace playlist'));
-  const panel = createImportPanel({
-    projectId: id,
-    currentCount: () => tracks.length,
-    onImported: async (next) => {
-      tracks = next;
-      project = (await window.api.projects.get(id)) ?? project; // import updates the project's timestamp
-      refreshAll();
-      show();
-    },
-  });
-
-  function show(): void {
-    if (tracks.length === 0) {
-      review.replaceChildren();
-      body.replaceChildren(panel);
-      return;
-    }
-    review.replaceChildren(el('h2', { id: 'playlist-heading' }, 'Playlist'), toolbar.element, el('div', { class: 'table-shell scrollbar-slim' }, table.element));
-    replace.open = false;
-    replace.replaceChildren(replace.firstElementChild!, panel);
-    body.replaceChildren(processing, review, replace);
+  // The playlist section always shows: the table once tracks exist, an empty state before.
+  const playlist = el('div', { class: 'flex flex-col gap-4' });
+  const tableShell = el('div', { class: 'table-shell scrollbar-slim' }, table.element);
+  const toImport = el('button', { type: 'button', class: 'btn btn-secondary' }, 'Go to Import Playlist');
+  toImport.addEventListener('click', () => steps.select(0, true));
+  const empty = el('div', { class: 'empty-state' }, el('p', {}, 'No playlist yet. Import a file in step 01 and its tracks appear here.'), toImport);
+  function showPlaylist(): void {
+    playlist.replaceChildren(...(tracks.length ? [toolbar.element, tableShell] : [empty]));
   }
 
-  const body = el('div', { class: 'flex flex-col gap-10' });
+  const review = el('section', { 'aria-labelledby': 'playlist-heading', class: 'flex flex-col gap-4' }, el('h2', { id: 'playlist-heading' }, 'Playlist'), playlist);
+  const body = el('div', { class: 'flex flex-col gap-10' }, steps.element, review);
   updateMeta();
-  show();
+  showPlaylist();
   root.replaceChildren(
     el('div', { class: 'flex flex-col gap-8' }, el('header', { class: 'flex flex-col gap-4' }, breadcrumb, el('h1', {}, project.name), meta), body),
   );

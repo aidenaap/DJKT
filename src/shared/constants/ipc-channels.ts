@@ -24,8 +24,11 @@ export const IPC = {
   analysisStart: 'analysis:start',
   analysisCancel: 'analysis:cancel',
   analysisCurrent: 'analysis:current',
+  analysisEdit: 'analysis:edit',
   /** Main → renderer event. */
   analysisProgress: 'analysis:progress',
+  exportStart: 'export:start',
+  exportReveal: 'export:reveal',
   toolsCheck: 'tools:check',
   settingsGet: 'settings:get',
   settingsUpdate: 'settings:update',

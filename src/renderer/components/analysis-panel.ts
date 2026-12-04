@@ -21,7 +21,7 @@ function analysisState(all: Track[]): [status: string, label: string] {
   return ['done', 'Completed'];
 }
 
-/** Processing card 03: BPM, beat grid and key for downloaded tracks. */
+/** Processing step 04: BPM, beat grid and key for downloaded tracks. */
 export function createAnalysisPanel({ projectId, tracks, onTrack }: Options) {
   const start = el('button', { type: 'button', class: 'btn btn-secondary' });
   const cancel = el('button', { type: 'button', class: 'btn btn-secondary', hidden: '' }, 'Cancel');
@@ -32,15 +32,17 @@ export function createAnalysisPanel({ projectId, tracks, onTrack }: Options) {
   const element = el(
     'section',
     { 'aria-labelledby': 'analysis-heading', class: 'panel' },
-    el('div', { class: 'panel-head' }, el('span', { class: 'step', 'aria-hidden': 'true' }, '03'), el('h2', { id: 'analysis-heading' }, 'BPM and key'), chip),
+    el('div', { class: 'panel-head' }, el('span', { class: 'step', 'aria-hidden': 'true' }, '04'), el('h2', { id: 'analysis-heading' }, 'BPM and key'), chip),
     el(
-      'p',
-      { class: 'panel-text' },
-      'Measures each downloaded track’s tempo, beat grid and key on your PC, then saves the BPM and key in the MP3’s tags so DJ software can read them. Unchanged files are not analyzed again. Tracks marked “Check” are uncertain; confirm them by ear.',
+      'div',
+      { class: 'panel-body' },
+      el(
+        'p',
+        { class: 'panel-text' },
+        'Measures each downloaded track’s tempo, beat grid and key on your PC, then saves the BPM and key in the MP3’s tags so DJ software can read them. Unchanged files are not analyzed again. Tracks marked “Check” are uncertain; confirm them by ear.',
+      ),
     ),
-    el('div', { class: 'flex flex-col gap-2' }, count, bar),
-    status,
-    el('div', { class: 'panel-actions' }, start, cancel),
+    el('div', { class: 'panel-controls' }, el('div', { class: 'flex flex-col gap-2' }, count, bar), status, el('div', { class: 'panel-actions' }, start, cancel)),
   );
 
   let running = false;

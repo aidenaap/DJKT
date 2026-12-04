@@ -62,7 +62,7 @@ Only download audio you have the right to use.
 
 ## BPM and key analysis
 
-Select **Analyze N tracks** in a project (card 03). Each downloaded file is analyzed on your PC by `analyzer/`, a
+Select **Analyze N tracks** in a project (step 04). Each downloaded file is analyzed on your PC by `analyzer/`, a
 long-lived Python helper the app starts once and keeps running. It analyzes up to 4 tracks in parallel (one per CPU
 core, leaving one free).
 
@@ -76,6 +76,12 @@ core, leaving one free).
   `TKEY` (e.g. `F#m`). Uncertain tracks show **Check**. Unchanged files are not analyzed again; bump
   `ANALYZER_VERSION` in `analyzer/audio_analyzer/__init__.py` when results change.
 
+- **Cue points:** downbeats are grouped into 8-bar phrases (placed where loudness, bass and timbre change most), and
+  each phrase is labeled intro, main, build, drop, breakdown or outro from its loudness and bass. Hot cues A–F (Intro,
+  Main, Drop, Breakdown, Drop 2, Outro) and a memory cue at each section start are exported to rekordbox.xml as
+  `POSITION_MARK`s in section colors. Unclear phrasing or no drop shows **Check** on the track's Cue points card.
+  BPM and key you fixed in track details are kept when a track is analyzed again.
+
 MP3, WAV, FLAC, AIFF and OGG are decoded with libsndfile; M4A needs ffmpeg (Settings › Download tools).
 Half/double tempo is ambiguous for some genres (85 vs 170 BPM); the grid is constant, so live or tempo-changing tracks
 are flagged rather than followed.
@@ -85,6 +91,15 @@ exe; `npm run dev` then runs `analyzer/main.py` with that venv. To check against
 `analyzer/.venv/Scripts/python analyzer/tests/validate.py known.csv` (columns `path,bpm,key`).
 
 Licenses: see `THIRD_PARTY_NOTICES.md`. Only permissive or LGPL libraries are used (no Essentia, aubio or madmom).
+
+## Export for DJ software
+
+Step 05 in a project writes `<project> - rekordbox.xml` and `<project>.m3u8` to the project's folder for every
+downloaded track. The XML carries the whole-number BPM, key (e.g. `F#m`) and the precise constant beat grid
+(`TEMPO`); the M3U uses paths relative to the folder, for Mixxx, VirtualDJ and similar apps. **Also make a zip** adds
+`<project>.zip` with the audio and the M3U, to move the set to another PC (the XML points at this PC's files, so it is
+not in the zip). In rekordbox: Preferences › Advanced › Database › rekordbox xml › Imported Library, then turn on
+rekordbox xml in Preferences › View › Layout and import the playlist from the sidebar.
 
 ## Troubleshooting
 

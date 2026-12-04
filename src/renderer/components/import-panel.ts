@@ -25,14 +25,19 @@ interface Options {
   onImported: (tracks: Track[]) => void;
 }
 
-/** Drag-and-drop or browse import: preview, choose a playlist or map CSV columns, then commit. */
-export function createImportPanel({ projectId, currentCount, onImported }: Options): HTMLElement {
-  const status = el('p', { role: 'status', 'aria-live': 'polite', class: 'font-semibold' });
+const ZONE_TEXT = 'Drag a .csv or .json playlist export here, or choose Browse files.';
+
+/** Processing step 01: drag-and-drop or browse import, preview, choose a playlist or map CSV columns, then commit. */
+export function createImportPanel({ projectId, currentCount, onImported }: Options) {
+  const status = el('p', { role: 'status', 'aria-live': 'polite', class: 'text-sm font-semibold' });
   const step = el('div', { class: 'flex max-w-4xl flex-col gap-6' });
   const fileInput = el('input', { type: 'file', accept: '.csv,.tsv,.json', class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true' });
-  const browse = el('button', { type: 'button', class: 'btn btn-secondary' }, 'Browse files');
-  const zoneText = el('p', { class: 'font-condensed text-xl font-semibold' }, 'Drag a .csv or .json playlist export here');
-  const zone = el('div', { class: 'drop-zone' }, zoneText, browse, fileInput);
+  const browse = el('button', { type: 'button', class: 'btn' }, 'Browse files');
+  const chip = el('span', { class: 'status-badge' });
+  const bar = el('progress', { class: 'match-progress', max: '1', value: '0', 'aria-label': 'Playlist imported' });
+  const count = el('p', { class: 'text-sm tabular-nums' });
+  const zoneText = el('p', { class: 'font-condensed text-xl font-semibold' }, ZONE_TEXT);
+  const zone = el('div', { class: 'drop-zone' }, zoneText, fileInput);
 
   browse.addEventListener('click', () => fileInput.click());
   fileInput.addEventListener('change', () => {
@@ -42,7 +47,7 @@ export function createImportPanel({ projectId, currentCount, onImported }: Optio
   });
   const setActive = (active: boolean) => {
     zone.dataset['active'] = String(active);
-    zoneText.textContent = active ? 'Drop to import' : 'Drag a .csv or .json playlist export here';
+    zoneText.textContent = active ? 'Drop to import' : ZONE_TEXT;
   };
   zone.addEventListener('dragover', (e) => {
     e.preventDefault();
@@ -187,24 +192,36 @@ export function createImportPanel({ projectId, currentCount, onImported }: Optio
     return form;
   }
 
-  return el(
+  const element = el(
     'section',
-    { 'aria-labelledby': 'import-heading', class: 'flex flex-col gap-4' },
-    el('h2', { id: 'import-heading' }, 'Import a playlist'),
+    { 'aria-labelledby': 'import-heading', class: 'panel' },
+    el('div', { class: 'panel-head' }, el('span', { class: 'step', 'aria-hidden': 'true' }, '01'), el('h2', { id: 'import-heading' }, 'Import playlist'), chip),
     el(
-      'p',
-      { class: 'max-w-[68ch] text-ink-soft' },
-      'Use a Spotify account data export (Playlist1.json from “Download your data”) or a CSV or JSON export from another playlist tool, such as Exportify. No Spotify login or developer account is needed.',
+      'div',
+      { class: 'panel-body' },
+      el(
+        'p',
+        { class: 'panel-text' },
+        'Use a Spotify data export (Playlist1.json) or a CSV or JSON export from a tool such as Exportify. No Spotify login is needed. The ',
+        el('a', { href: '#/tutorial', class: 'text-link' }, 'tutorial'),
+        ' shows how to get a file.',
+      ),
+      zone,
+      step,
     ),
-    el(
-      'p',
-      { class: 'max-w-[68ch] text-base' },
-      'Need a file? The ',
-      el('a', { href: '#/tutorial', class: 'text-link' }, 'tutorial'),
-      ' shows how to export a Spotify playlist as a CSV in a few minutes.',
-    ),
-    zone,
-    status,
-    step,
+    el('div', { class: 'panel-controls' }, el('div', { class: 'flex flex-col gap-2' }, count, bar), status, el('div', { class: 'panel-actions' }, browse)),
   );
+
+  /** Card state from the saved track count. Orange Browse only while there is no playlist yet. */
+  function refresh(): void {
+    const n = currentCount();
+    [chip.dataset['status'], chip.textContent] = n ? ['done', 'Imported'] : ['pending', 'Not started'];
+    browse.className = `btn ${n ? 'btn-secondary' : 'btn-primary'}`;
+    bar.dataset['state'] = 'idle';
+    bar.value = n ? 1 : 0;
+    count.textContent = n ? `${plural(n, 'track')} imported. A new file replaces them.` : 'No playlist imported yet';
+  }
+
+  refresh();
+  return { element, refresh };
 }

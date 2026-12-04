@@ -1,6 +1,8 @@
 import { stat } from 'node:fs/promises';
 import { MAX_CONSECUTIVE_FAILURES } from '../../shared/constants/limits';
-import type { AnalysisProgress, AnalysisResult } from '../../shared/types/api';
+import { camelotOf, type KeyName } from '../../shared/constants/keys';
+import type { AnalysisProgress, AnalysisResult, Track } from '../../shared/types/api';
+import type { AnalysisEdit } from '../../shared/validation/schemas';
 import type { AnalysisJob, AnalysisSource, createAnalysisRepository } from '../storage/repositories/analysis';
 import type { AnalyzerInfo } from './analyzer';
 
@@ -38,7 +40,11 @@ export function createAnalysisRunner({ analysis, analyzer, writeTags, onProgress
     const before = await fileStamp(job.filePath);
     const source: AnalysisSource = { filePath: job.filePath, size: before?.size ?? -1, mtimeMs: before?.mtimeMs ?? -1, version };
     try {
-      const result = await analyzer.analyze(job.filePath);
+      const detected = await analyzer.analyze(job.filePath);
+      // The user's BPM and key win over a new analysis; the grid, cues and other values are refreshed.
+      const result: AnalysisResult = job.userEdit
+        ? { ...detected, bpm: job.userEdit.bpm, key: job.userEdit.key, camelot: camelotOf(job.userEdit.key as KeyName), lowConfidence: false, edited: true }
+        : detected;
       const tagsWritten = await writeTags(job.filePath, result);
       // Writing tags changes the file; store its new stamp so the next run sees it as unchanged.
       const after = tagsWritten ? await fileStamp(job.filePath) : before;
@@ -102,6 +108,21 @@ export function createAnalysisRunner({ analysis, analyzer, writeTags, onProgress
     /** Tracks already sent to the analyzer finish; no new ones start. */
     cancel(projectId: number): void {
       if (active?.projectId === projectId) active.controller.abort();
+    },
+    /**
+     * Saves the user's BPM and key, or confirms the analyzer's, and clears Check. The grid's first beat and downbeat
+     * are kept. MP3 tags are rewritten and the new file stamp stored, so the next run does not analyze it again.
+     */
+    async edit({ trackId, bpm, key }: AnalysisEdit): Promise<Track> {
+      if (active) throw new Error('Wait for analysis to finish, then try again.');
+      const stored = analysis.stored(trackId);
+      if (!stored) throw new Error('Analyze this track first.');
+      const result: AnalysisResult = { ...stored.result, bpm: Math.round(bpm * 100) / 100, key, camelot: camelotOf(key), lowConfidence: false, edited: true };
+      const tagsWritten = await writeTags(stored.filePath, result);
+      const after = tagsWritten ? await fileStamp(stored.filePath) : null;
+      const track = analysis.save(trackId, { ...stored, ...after }, { result, tagsWritten });
+      if (!track) throw new Error('This track no longer exists. Reopen the project.');
+      return track;
     },
     current(projectId: number): AnalysisProgress | null {
       return active?.projectId === projectId ? { ...active.latest, track: null } : null;

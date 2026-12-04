@@ -72,15 +72,16 @@ app.whenReady().then(() => {
   const projects = createProjectsRepository(db);
   const downloads = createDownloadsRepository(db, tracks);
   const tools = () => toolPaths(settings.get().toolsFolder);
+  const projectFolder = (projectId: number) => {
+    const library = settings.get().libraryFolder;
+    if (!library) throw new Error('Choose a base library folder in Settings first.');
+    return join(library, safeFileName(projects.get(projectId)?.name ?? 'Playlist'));
+  };
   const downloadRunner = createDownloadRunner({
     downloads,
     provider: createYouTubeProvider(tools),
     thresholds,
-    outputFolder: (projectId) => {
-      const library = settings.get().libraryFolder;
-      if (!library) throw new Error('Choose a base library folder in Settings first.');
-      return join(library, safeFileName(projects.get(projectId)?.name ?? 'Playlist'));
-    },
+    outputFolder: projectFolder,
     download: (videoId, folder, fileStem, signal) => downloadAudio(tools(), settings.get().audioFormat, videoId, folder, fileStem, signal),
     onProgress: (progress) => {
       for (const win of BrowserWindow.getAllWindows()) win.webContents.send(IPC.downloadProgress, progress);
@@ -97,7 +98,7 @@ app.whenReady().then(() => {
     },
   });
 
-  registerIpcHandlers({ projects, settings, tracks, matches, runner, downloads, downloadRunner, analysisRunner });
+  registerIpcHandlers({ projects, settings, tracks, matches, runner, downloads, downloadRunner, analysisRunner, projectFolder });
   let mainWindow = createMainWindow();
 
   app.on('second-instance', () => {

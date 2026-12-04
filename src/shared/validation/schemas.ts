@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { KEY_NAMES } from '../constants/keys';
 import { MAX_IMPORT_CHARS } from '../constants/limits';
 
 export const projectNameSchema = z.string().trim().min(1, 'Enter a project name.').max(120);
@@ -29,6 +30,17 @@ export const importCommitSchema = z.object({
 });
 
 export const trackIdSchema = z.number().int().positive();
+
+/** A BPM and key the user set or confirmed in track details. */
+export const analysisEditSchema = z.object({
+  trackId: trackIdSchema,
+  bpm: z.number().min(40, 'Enter a BPM from 40 to 250.').max(250, 'Enter a BPM from 40 to 250.'),
+  key: z.enum(KEY_NAMES),
+});
+export type AnalysisEdit = z.infer<typeof analysisEditSchema>;
+
+export const exportStartSchema = z.object({ projectId: projectIdSchema, zip: z.boolean() });
+export type ExportStart = z.infer<typeof exportStartSchema>;
 
 export const matchStartSchema = z.object({
   projectId: projectIdSchema,

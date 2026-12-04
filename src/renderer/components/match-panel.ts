@@ -31,7 +31,7 @@ function matchState(all: Track[]): [status: string, label: string] {
   return ['done', 'Completed'];
 }
 
-/** Processing card 01: start, cancel and progress for a matching run. Survives leaving and reopening the project. */
+/** Processing step 02: start, cancel and progress for a matching run. Survives leaving and reopening the project. */
 export function createMatchPanel({ projectId, tracks, onTrack, onCurrent }: Options) {
   const start = el('button', { type: 'button', class: 'btn btn-secondary' });
   const cancel = el('button', { type: 'button', class: 'btn btn-secondary', hidden: '' }, 'Cancel');
@@ -43,15 +43,17 @@ export function createMatchPanel({ projectId, tracks, onTrack, onCurrent }: Opti
   const element = el(
     'section',
     { 'aria-labelledby': 'match-heading', class: 'panel' },
-    el('div', { class: 'panel-head' }, el('span', { class: 'step', 'aria-hidden': 'true' }, '01'), el('h2', { id: 'match-heading' }, 'Recording matching'), chip),
+    el('div', { class: 'panel-head' }, el('span', { class: 'step', 'aria-hidden': 'true' }, '02'), el('h2', { id: 'match-heading' }, 'Clean titles'), chip),
     el(
-      'p',
-      { class: 'panel-text' },
-      'Searches MusicBrainz, an open music database, with each track’s title, artist, album and ISRC. Nothing else leaves your PC, and no audio is downloaded. Expect about one track per second. Tracks you decided yourself are kept when you re-run.',
+      'div',
+      { class: 'panel-body' },
+      el(
+        'p',
+        { class: 'panel-text' },
+        'Checks each track’s title, artist and ISRC on MusicBrainz, an open music database, to confirm the right version. About one track per second. Your own choices are kept on re-run.',
+      ),
     ),
-    el('div', { class: 'flex flex-col gap-2' }, count, bar),
-    status,
-    el('div', { class: 'panel-actions' }, start, cancel),
+    el('div', { class: 'panel-controls' }, el('div', { class: 'flex flex-col gap-2' }, count, bar), status, el('div', { class: 'panel-actions' }, start, cancel)),
   );
 
   let running = false;
@@ -65,6 +67,7 @@ export function createMatchPanel({ projectId, tracks, onTrack, onCurrent }: Opti
     // Orange only while there is work to start; a re-run is a secondary action.
     start.className = `btn ${pending > 0 ? 'btn-primary' : 'btn-secondary'}`;
     start.dataset['scope'] = pending > 0 ? 'unmatched' : 'all';
+    start.disabled = all.length === 0;
     start.hidden = false;
     cancel.hidden = true;
     [chip.dataset['status'], chip.textContent] = matchState(all);
@@ -114,7 +117,7 @@ export function createMatchPanel({ projectId, tracks, onTrack, onCurrent }: Opti
     } catch (e) {
       status.textContent = errorMessage(e);
     } finally {
-      start.disabled = false;
+      start.disabled = tracks().length === 0;
     }
   });
   cancel.addEventListener('click', () => {

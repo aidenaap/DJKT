@@ -1,6 +1,8 @@
 import type { DownloadProgress, Track } from '../../shared/types/api';
-import { RIGHTS_NOTICE } from '../../shared/constants/download-status';
+import { AUDIO_FORMAT_LABELS, RIGHTS_NOTICE } from '../../shared/constants/download-status';
+import type { AudioFormat } from '../../shared/validation/schemas';
 import { el, errorMessage } from './dom';
+import { icon } from './icons';
 
 interface Options {
   projectId: number;
@@ -8,6 +10,8 @@ interface Options {
   onTrack: (track: Track) => void;
   /** Track being downloaded now, or null when idle. */
   onCurrent: (trackId: number | null) => void;
+  /** Format chosen in Settings, shown on the card. */
+  audioFormat: AudioFormat;
 }
 
 const needsDownload = (t: Track) => t.download === null || t.download.status === 'failed';
@@ -31,16 +35,22 @@ export function downloadsOffCard(): HTMLElement {
     el(
       'div',
       { class: 'panel-head' },
-      el('span', { class: 'step', 'aria-hidden': 'true' }, '02'),
+      el('span', { class: 'step', 'aria-hidden': 'true' }, '03'),
       el('h2', { id: 'download-heading' }, 'Audio downloads'),
       el('span', { class: 'status-badge', 'data-status': 'pending' }, 'Off'),
     ),
-    el('p', { class: 'panel-text' }, 'To download audio for matched tracks from YouTube, turn on YouTube downloads in ', el('a', { href: '#/settings', class: 'text-link' }, 'Settings'), '.'),
+    el('div', { class: 'panel-body' }, el('p', { class: 'panel-text' }, 'To download audio for matched tracks from YouTube, turn on YouTube downloads in Settings.')),
+    el(
+      'div',
+      { class: 'panel-controls' },
+      el('div', { class: 'flex flex-col gap-2' }, el('p', { class: 'text-sm' }, 'YouTube downloads are off'), el('progress', { class: 'match-progress', max: '1', value: '0', 'aria-label': 'Tracks downloaded' })),
+      el('div', { class: 'panel-actions' }, el('a', { href: '#/settings', class: 'btn btn-secondary' }, 'Open Settings')),
+    ),
   );
 }
 
-/** Processing card 02: start, cancel and progress for a YouTube download run. Only created when YouTube downloads are on. */
-export function createDownloadPanel({ projectId, tracks, onTrack, onCurrent }: Options) {
+/** Processing step 03: start, cancel and progress for a YouTube download run. Only created when YouTube downloads are on. */
+export function createDownloadPanel({ projectId, tracks, onTrack, onCurrent, audioFormat }: Options) {
   const start = el('button', { type: 'button', class: 'btn btn-primary' });
   const cancel = el('button', { type: 'button', class: 'btn btn-secondary', hidden: '' }, 'Cancel');
   const chip = el('span', { class: 'status-badge' });
@@ -50,16 +60,20 @@ export function createDownloadPanel({ projectId, tracks, onTrack, onCurrent }: O
   const element = el(
     'section',
     { 'aria-labelledby': 'download-heading', class: 'panel' },
-    el('div', { class: 'panel-head' }, el('span', { class: 'step', 'aria-hidden': 'true' }, '02'), el('h2', { id: 'download-heading' }, 'Audio downloads'), chip),
+    el('div', { class: 'panel-head' }, el('span', { class: 'step', 'aria-hidden': 'true' }, '03'), el('h2', { id: 'download-heading' }, 'Audio downloads'), chip),
     el(
-      'p',
-      { class: 'panel-text' },
-      'Finds the best YouTube video for each track with the same scoring as matching, then saves its audio in this project\'s subfolder of your base library folder, in the format chosen in Settings. Tracks below the review score are not downloaded; open a track to check its video and download it yourself.',
+      'div',
+      { class: 'panel-body' },
+      el('p', { class: 'panel-text' }, 'Saves audio from each track’s best YouTube match to this project’s folder. Low scores wait for you to check them.'),
+      el(
+        'div',
+        { class: 'flex items-center gap-1 text-sm' },
+        el('span', {}, 'Audio quality: ', el('strong', {}, AUDIO_FORMAT_LABELS[audioFormat])),
+        el('a', { href: '#/settings', class: 'btn-icon', 'aria-label': 'Change audio quality in Settings', title: 'Audio settings' }, icon('gear', 18)),
+      ),
+      el('p', { class: 'notice' }, RIGHTS_NOTICE),
     ),
-    el('p', { class: 'notice' }, RIGHTS_NOTICE),
-    el('div', { class: 'flex flex-col gap-2' }, count, bar),
-    status,
-    el('div', { class: 'panel-actions' }, start, cancel),
+    el('div', { class: 'panel-controls' }, el('div', { class: 'flex flex-col gap-2' }, count, bar), status, el('div', { class: 'panel-actions' }, start, cancel)),
   );
 
   let running = false;

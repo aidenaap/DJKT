@@ -48,11 +48,16 @@ const api: Api = {
     start: (projectId) => ipcRenderer.invoke(IPC.analysisStart, projectId),
     cancel: (projectId) => ipcRenderer.invoke(IPC.analysisCancel, projectId),
     current: (projectId) => ipcRenderer.invoke(IPC.analysisCurrent, projectId),
+    edit: (request) => ipcRenderer.invoke(IPC.analysisEdit, request),
     onProgress: (listener) => {
       const wrapped = (_event: Electron.IpcRendererEvent, progress: AnalysisProgress) => listener(progress);
       ipcRenderer.on(IPC.analysisProgress, wrapped);
       return () => ipcRenderer.removeListener(IPC.analysisProgress, wrapped);
     },
+  },
+  exports: {
+    start: (request) => ipcRenderer.invoke(IPC.exportStart, request),
+    reveal: (projectId) => ipcRenderer.invoke(IPC.exportReveal, projectId),
   },
   settings: {
     get: () => ipcRenderer.invoke(IPC.settingsGet),

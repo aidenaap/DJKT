@@ -84,8 +84,8 @@ export async function renderTutorial(root: HTMLElement): Promise<void> {
         'Create a project and import',
         steps(
           ['Open ', internal('#/projects', 'Projects'), ', name a project and select ', strong('Create project'), '. One project holds one playlist.'],
-          ['Open the project, then drag the CSV or JSON file onto ', strong('Import a playlist'), ', or select ', strong('Browse files'), '.'],
-          ['Check the preview and select ', strong('Import playlist'), '.'],
+          ['Open the project, then drag the CSV or JSON file onto ', strong('Import Playlist'), ', or select ', strong('Browse files'), '.'],
+          ['Check the preview and select ', strong('Import Playlist'), '.'],
         ),
       ),
 
@@ -94,7 +94,7 @@ export async function renderTutorial(root: HTMLElement): Promise<void> {
         'match-heading-tutorial',
         'Match recordings',
         steps(
-          ['In ', strong('Recording matching'), ', start matching. Each track is searched on MusicBrainz and the likely recordings are scored.'],
+          ['In ', strong('Clean Titles'), ', start matching. Each track is searched on MusicBrainz and the likely recordings are scored.'],
           ['High-confidence matches are accepted. Tracks marked for review need a look: select a track to compare candidates, then choose ', strong('Use this match'), ' or ', strong('Mark as unavailable'), '.'],
         ),
         note('You can change the score thresholds in ', internal('#/settings', 'Settings'), '.'),
@@ -106,7 +106,7 @@ export async function renderTutorial(root: HTMLElement): Promise<void> {
         'Download audio (optional)',
         steps(
           ['In ', internal('#/settings', 'Settings'), ', turn on YouTube downloads, choose a base library folder and an audio format, and install the tools listed there (yt-dlp, ffmpeg and Deno).'],
-          ['Back in the project, start ', strong('Audio downloads'), '. Files are saved in a subfolder named after the project.'],
+          ['Back in the project, start ', strong('Audio Downloads'), '. Files are saved in a subfolder named after the project.'],
         ),
         note('Only download audio you have the right to use.'),
       ),
@@ -116,7 +116,7 @@ export async function renderTutorial(root: HTMLElement): Promise<void> {
         'analysis-heading-tutorial',
         'Analyze BPM and key',
         steps(
-          ['In ', strong('BPM and key'), ', start the analysis. Each downloaded track is measured on this PC, and the BPM and key are saved in its MP3 tags for DJ software to read.'],
+          ['In ', strong('BPM and Key'), ', start the analysis. Each downloaded track is measured on this PC, and the BPM and key are saved in its MP3 tags for DJ software to read.'],
           ['Tracks marked ', strong('Check'), ' are uncertain. Confirm them by ear before you rely on them.'],
         ),
       ),

@@ -41,6 +41,7 @@ formats libsndfile cannot, such as M4A.
 | --- | --- |
 | [Electron](https://www.electronjs.org) (Chromium notices in `LICENSES.chromium.html`) | MIT |
 | [node-id3](https://github.com/Zazama/node-id3), iconv-lite | MIT |
+| [yazl](https://github.com/thejoshwolfe/yazl), buffer-crc32 | MIT |
 | [Zod](https://zod.dev) | MIT |
 
 ## Key profiles

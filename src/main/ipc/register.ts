@@ -3,7 +3,9 @@ import { BrowserWindow, dialog, ipcMain, nativeTheme, shell, type IpcMainInvokeE
 import { z } from 'zod';
 import { IPC } from '../../shared/constants/ipc-channels';
 import {
+  analysisEditSchema,
   downloadStartSchema,
+  exportStartSchema,
   folderPurposeSchema,
   importCommitSchema,
   importFileSchema,
@@ -18,7 +20,9 @@ import { parsePlaylistFile, previewPlaylistFile } from '../../core/playlist/impo
 import { ImportError } from '../../core/playlist/types';
 import type { createAnalysisRunner } from '../../core/analysis/analysis-runner';
 import type { createDownloadRunner } from '../../core/downloads/download-runner';
-import { checkTools, toolPaths } from '../../core/downloads/yt-dlp';
+import { checkTools, safeFileName, toolPaths } from '../../core/downloads/yt-dlp';
+import { exportProject } from '../../core/export/export-project';
+import type { ExportTrack } from '../../core/export/types';
 import type { createMatchRunner } from '../../core/matching/match-runner';
 import type { createDownloadsRepository } from '../../core/storage/repositories/downloads';
 import type { createMatchesRepository } from '../../core/storage/repositories/matches';
@@ -36,6 +40,8 @@ interface Deps {
   downloads: ReturnType<typeof createDownloadsRepository>;
   downloadRunner: ReturnType<typeof createDownloadRunner>;
   analysisRunner: ReturnType<typeof createAnalysisRunner>;
+  /** The project's folder in the base library folder. Throws with a readable message when none is set. */
+  projectFolder: (projectId: number) => string;
 }
 
 /** Registers a handler that rejects untrusted senders and invalid input before running. */
@@ -56,7 +62,7 @@ function handle<S extends z.ZodType, R>(
   });
 }
 
-export function registerIpcHandlers({ projects, settings, tracks, matches, runner, downloads, downloadRunner, analysisRunner }: Deps): void {
+export function registerIpcHandlers({ projects, settings, tracks, matches, runner, downloads, downloadRunner, analysisRunner, projectFolder }: Deps): void {
   const none = z.undefined(); // channels that take no input
 
   handle(IPC.projectsList, none, () => projects.list());
@@ -96,6 +102,26 @@ export function registerIpcHandlers({ projects, settings, tracks, matches, runne
   handle(IPC.analysisStart, projectIdSchema, (projectId) => analysisRunner.start(projectId));
   handle(IPC.analysisCancel, projectIdSchema, (projectId) => analysisRunner.cancel(projectId));
   handle(IPC.analysisCurrent, projectIdSchema, (projectId) => analysisRunner.current(projectId));
+  handle(IPC.analysisEdit, analysisEditSchema, (request) => analysisRunner.edit(request));
+  // Last export per project, so Show in folder reveals what was just written.
+  const lastExport = new Map<number, string>();
+  handle(IPC.exportStart, exportStartSchema, async ({ projectId, zip }) => {
+    const project = projects.get(projectId);
+    if (!project) throw new Error('This project no longer exists.');
+    // Only files the app downloaded and that are still on disk; the renderer never passes a path.
+    const ready: ExportTrack[] = tracks
+      .listByProject(projectId)
+      .filter((t) => t.download?.status === 'done' && t.download.filePath && existsSync(t.download.filePath))
+      .map((t) => ({ title: t.title, artist: t.artist, album: t.album, durationMs: t.durationMs, filePath: t.download!.filePath!, analysis: t.analysis?.result ?? null }));
+    const result = await exportProject({ name: project.name, folder: projectFolder(projectId), fileStem: safeFileName(project.name) || 'Playlist', tracks: ready, zip });
+    lastExport.set(projectId, result.zipPath ?? result.xmlPath);
+    return result;
+  });
+  handle(IPC.exportReveal, projectIdSchema, (projectId) => {
+    const file = lastExport.get(projectId);
+    if (!file || !existsSync(file)) throw new Error('Export the project first.');
+    shell.showItemInFolder(file);
+  });
   handle(IPC.toolsCheck, none, () => checkTools(toolPaths(settings.get().toolsFolder)));
 
   handle(IPC.settingsGet, none, () => settings.get());

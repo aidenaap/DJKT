@@ -35,7 +35,7 @@ const result = (bpm: number, key: string, lowConfidence = false): AnalysisResult
 const source = { videoId: 'abcdefghijk', title: 'T', artist: 'A', durationMs: null, score: 95, reasons: [], url: 'https://www.youtube.com/watch?v=abcdefghijk' };
 
 /** Four tracks: three downloaded (MP3, M4A, MP3), one not. */
-function setup(analyze: (filePath: string) => Promise<AnalysisResult>, workers = 2) {
+function setup(analyze: (filePath: string) => Promise<AnalysisResult>, workers = 2, version = () => 1) {
   dir = mkdtempSync(join(tmpdir(), 'analysis-'));
   const database = (db = openDatabase(':memory:'));
   const project = createProjectsRepository(database).create('P');
@@ -58,7 +58,7 @@ function setup(analyze: (filePath: string) => Promise<AnalysisResult>, workers =
   const runner = createAnalysisRunner({
     analysis: createAnalysisRepository(database, tracks),
     analyzer: {
-      ready: async () => ({ version: 1, workers }),
+      ready: async () => ({ version: version(), workers }),
       analyze: (filePath) => {
         analyzed.push(filePath);
         return analyze(filePath);
@@ -109,6 +109,30 @@ describe('analysis runner', () => {
     expect(await s.run()).toBe(1); // only the changed one
     expect(s.analyzed).toEqual([s.files[0]]);
     expect(await s.run()).toBe(0);
+  });
+
+  it('saves a BPM and key the user fixed, clears Check and keeps the result on the next run', async () => {
+    const { projectId, tracks, runner, run, analyzed } = setup(async () => result(85.02, 'Am', true));
+    await run();
+    const first = tracks.listByProject(projectId)[0]!;
+    const fixed = await runner.edit({ trackId: first.id, bpm: 170.04, key: 'F#m' });
+    expect(fixed.analysis?.result).toMatchObject({ bpm: 170.04, key: 'F#m', camelot: '11A', lowConfidence: false, edited: true });
+    expect(fixed.analysis?.result?.grid.firstBeatSec).toBe(0.12);
+    analyzed.length = 0;
+    expect(await run()).toBe(0);
+    await expect(runner.edit({ trackId: tracks.listByProject(projectId)[3]!.id, bpm: 120, key: 'C' })).rejects.toThrow('Analyze this track first.');
+  });
+
+  it('keeps the user’s BPM and key when a newer analyzer runs again', async () => {
+    let version = 1;
+    const { projectId, tracks, runner, run } = setup(async () => result(85.02, 'Am', true), 2, () => version);
+    await run();
+    await runner.edit({ trackId: tracks.listByProject(projectId)[0]!.id, bpm: 170, key: 'F#m' });
+    version = 2;
+    expect(await run()).toBe(3);
+    const [first, second] = tracks.listByProject(projectId);
+    expect(first!.analysis?.result).toMatchObject({ bpm: 170, key: 'F#m', camelot: '11A', lowConfidence: false, edited: true });
+    expect(second!.analysis?.result).toMatchObject({ bpm: 85.02, key: 'Am', lowConfidence: true });
   });
 
   it('stops after repeated failures', async () => {

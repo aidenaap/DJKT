@@ -1,4 +1,11 @@
 import type { DownloadStatus } from '../types/api';
+import type { AudioFormat } from '../validation/schemas';
+
+/** Short names for the audio format setting, as shown on the download step. */
+export const AUDIO_FORMAT_LABELS: Record<AudioFormat, string> = {
+  'mp3-320': 'MP3, 320 kbps',
+  m4a: 'M4A, original (no re-encode)',
+};
 
 export const DOWNLOAD_STATUS_LABELS: Record<DownloadStatus, string> = {
   done: 'Downloaded',

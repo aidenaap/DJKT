@@ -75,8 +75,15 @@ function matches(t: Track, { query, match, audio }: TableView): boolean {
   return !q || [t.title, t.artist, t.album, t.isrc].some((v) => v?.toLocaleLowerCase().includes(q));
 }
 
-/** Camelot code and key name, with a flag when the analyzer was unsure of the grid or key. */
-function keyCell(t: Track): Node {
+/** A badge that opens the track's details, like the title does. */
+function badgeButton(t: Track, badge: HTMLElement, onOpen: (track: Track) => void): HTMLButtonElement {
+  const button = el('button', { type: 'button', class: 'badge-button', 'aria-haspopup': 'dialog', 'aria-label': `${badge.textContent}: open details for ${t.title}` }, badge);
+  button.addEventListener('click', () => onOpen(t));
+  return button;
+}
+
+/** Camelot code and key name, with a Check badge (opens details to fix it) when the analyzer was unsure. */
+function keyCell(t: Track, onOpen: (track: Track) => void): Node {
   const result = t.analysis?.result;
   if (t.analysis?.status === 'failed') {
     const reason = t.analysis.message ?? 'Unknown error.';
@@ -87,7 +94,9 @@ function keyCell(t: Track): Node {
     'div',
     { class: 'track-text' },
     el('span', { class: 'whitespace-nowrap tabular-nums' }, `${result.camelot} · ${result.key}`),
-    result.lowConfidence ? el('span', { class: 'track-sub', title: 'The analyzer is unsure of this track’s BPM, beat grid or key. Check it by ear.' }, 'Check') : null,
+    result.lowConfidence
+      ? badgeButton(t, el('span', { class: 'status-badge', 'data-status': 'needs-review', title: 'The analyzer is unsure of this track’s BPM, beat grid or key. Check it by ear, then fix or confirm it.' }, 'Check'), onOpen)
+      : null,
   );
 }
 
@@ -144,9 +153,9 @@ export function createTrackTable(initial: Track[], { onOpen, onRender }: Options
       el('th', { scope: 'row' }, el('div', { class: 'track-cell' }, el('span', { class: 'art' }, icon('music')), twoLine(open, t.artist))),
       el('td', { class: 'col-wide' }, t.album ? el('span', { class: 'track-sub line-clamp-2', title: t.album }, t.album) : unknown()),
       el('td', { class: 'num col-wide' }, t.durationMs === null ? unknown() : formatDuration(t.durationMs)),
-      el('td', { class: 'num' }, t.analysis?.result ? t.analysis.result.bpm.toFixed(2) : unknown()),
-      el('td', {}, keyCell(t)),
-      el('td', {}, searching ? el('span', { class: 'status-badge', 'data-status': 'searching' }, 'Searching…') : statusBadge(t)),
+      el('td', { class: 'num' }, t.analysis?.result ? String(Math.round(t.analysis.result.bpm)) : unknown()),
+      el('td', {}, keyCell(t, onOpen)),
+      el('td', {}, searching ? el('span', { class: 'status-badge', 'data-status': 'searching' }, 'Searching…') : badgeButton(t, statusBadge(t), onOpen)),
       el('td', { class: 'col-wide' }, best ? twoLine(el('span', { class: 'truncate', title: best.title }, best.title), best.artist) : unknown()),
       el('td', { class: 'num' }, best ? String(best.score) : unknown()),
       el('td', {}, audio),
@@ -160,7 +169,7 @@ export function createTrackTable(initial: Track[], { onOpen, onRender }: Options
     }
     const visible = tracks.filter((t) => matches(t, view));
     const sorted = [...visible].sort((a, b) => (descending ? -1 : 1) * compare(a, b, sortKey));
-    caption.textContent = `${visible.length} of ${tracks.length} tracks shown. Select a column heading to sort, or a track title for its details.`;
+    caption.textContent = `${visible.length} of ${tracks.length} tracks shown. Select a column heading to sort, or a track title or status for its details.`;
     // Progress updates re-render rows; keep keyboard focus on the same track.
     const focused = (document.activeElement as HTMLElement | null)?.dataset['trackId'];
     tbody.replaceChildren(

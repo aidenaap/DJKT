@@ -39,3 +39,41 @@ def make_track(bpm: float, tonic: int, minor: bool, seconds: float = 120.0, offs
         beat += 1
     y += rng.standard_normal(n) * 0.003
     return (y / np.abs(y).max() * 0.9).astype(np.float32)
+
+
+# (label, bars, kick, bass, gain) for a typical club track: 16-bar intro, 16 main, 16 breakdown, 32 drop, 16 outro.
+CLUB_LAYOUT = [('intro', 16, True, False, 0.5), ('main', 16, True, True, 0.8), ('breakdown', 16, False, False, 0.35), ('drop', 32, True, True, 1.0), ('outro', 16, True, False, 0.5)]
+
+
+def make_structured_track(bpm: float, layout=CLUB_LAYOUT, offset: float = 0.37, seed: int = 0) -> np.ndarray:
+    """A minor track whose sections switch kick, bass and level on bar lines. Bar 0 starts at `offset`."""
+    rng = np.random.default_rng(seed)
+    period = 60.0 / bpm
+    total_bars = sum(s[1] for s in layout)
+    n = int((offset + total_bars * 4 * period + 2) * SR)
+    y = np.zeros(n)
+    kick_len = int(0.15 * SR)
+    kt = np.arange(kick_len) / SR
+    kick = np.sin(2 * np.pi * (50 + 80 * np.exp(-kt * 30)) * kt) * np.exp(-kt * 20)
+    hat = rng.standard_normal(int(0.03 * SR)) * np.exp(-np.arange(int(0.03 * SR)) / SR * 150) * 0.15
+    bar_index = 0
+    for _label, bars, has_kick, has_bass, gain in layout:
+        for _ in range(bars):
+            start = offset + bar_index * 4 * period
+            i = int(round(start * SR))
+            bar_len = int(4 * period * SR)
+            chord = MINOR_CHORDS[bar_index % 4]
+            for semis in chord:
+                y[i : i + bar_len] += gain * 0.12 * _tone(130.81 * 2 ** ((9 + semis) / 12), bar_len)
+            if has_bass:
+                f = 65.41 * 2 ** (((9 + chord[0]) % 12) / 12)
+                y[i : i + bar_len] += gain * 0.35 * np.sin(2 * np.pi * f * np.arange(bar_len) / SR)
+            for b in range(4):
+                j = int(round((start + b * period) * SR))
+                if has_kick:
+                    y[j : j + kick_len] += gain * kick
+                h = int(round((start + (b + 0.5) * period) * SR))
+                y[h : h + len(hat)] += gain * hat
+            bar_index += 1
+    y += rng.standard_normal(n) * 0.003
+    return (y / np.abs(y).max() * 0.9).astype(np.float32)
