@@ -55,6 +55,11 @@ const api: Api = {
       return () => ipcRenderer.removeListener(IPC.analysisProgress, wrapped);
     },
   },
+  cues: {
+    save: (request) => ipcRenderer.invoke(IPC.cuesSave, request),
+    reset: (trackId) => ipcRenderer.invoke(IPC.cuesReset, trackId),
+    audio: (trackId) => ipcRenderer.invoke(IPC.cuesAudio, trackId),
+  },
   exports: {
     start: (request) => ipcRenderer.invoke(IPC.exportStart, request),
     reveal: (projectId) => ipcRenderer.invoke(IPC.exportReveal, projectId),

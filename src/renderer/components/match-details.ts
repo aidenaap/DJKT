@@ -1,8 +1,10 @@
 import type { Candidate, ScoreReason, Track } from '../../shared/types/api';
 import { DOWNLOAD_STATUS_LABELS } from '../../shared/constants/download-status';
 import { KEYS, type KeyName } from '../../shared/constants/keys';
+import { openCueEditor } from './cue-editor';
 import { el, errorMessage } from './dom';
 import { icon } from './icons';
+import { lockMessage, type RunLock } from './run-lock';
 import { formatDuration, statusBadge, unknown } from './track-table';
 
 /** Compact table of score reasons inside a "View scoring breakdown" dropdown. */
@@ -36,6 +38,13 @@ const passed = (reasons: ScoreReason[]) => {
 /** Small label over a bold value, for the card grids. */
 const fact = (label: string, value: Node | string) => el('div', { class: 'detail-fact' }, el('dt', {}, label), el('dd', {}, value));
 
+/** A 1-10 score as text plus a ten-step bar; the bar is decoration, the text carries the value. */
+function score(value: number | undefined): Node | string {
+  if (value === undefined) return el('span', { class: 'detail-muted font-normal' }, 'Run step 04 again');
+  const bar = el('span', { class: 'score-bar', 'aria-hidden': 'true' }, ...Array.from({ length: 10 }, (_, i) => el('span', i < value ? { 'data-on': '' } : {})));
+  return el('span', { class: 'score' }, `${value} / 10`, bar);
+}
+
 /** A card with a heading row: title on the left, an optional badge or note on the right. */
 function card(id: string, title: string, aside: Node | string | null, ...children: (Node | null)[]): HTMLElement {
   return el(
@@ -59,6 +68,8 @@ const STATUS_HELP: Partial<Record<Track['matchStatus'], string>> = {
 interface Options {
   projectId: number;
   onChange: (track: Track) => void;
+  /** While a step runs, the panel's actions are disabled. */
+  lock: RunLock;
 }
 
 const DOWNLOAD_HELP: Record<NonNullable<Track['download']>['status'], string> = {
@@ -69,12 +80,16 @@ const DOWNLOAD_HELP: Record<NonNullable<Track['download']>['status'], string> = 
 };
 
 /** Modal with the original metadata, every stored candidate, its score breakdown and the manual decisions. */
-export function openMatchDetails(initial: Track, { projectId, onChange }: Options): void {
+export function openMatchDetails(initial: Track, { projectId, onChange, lock }: Options): void {
   let track = initial;
-  const dialog = el('dialog', { class: 'match-dialog scrollbar-slim', 'aria-labelledby': 'match-title' });
+  const dialog = el('dialog', { class: 'match-dialog scrollbar-brand', 'aria-labelledby': 'match-title' });
   const status = el('p', { role: 'status', 'aria-live': 'polite', class: 'font-semibold' });
   document.body.append(dialog);
-  dialog.addEventListener('close', () => dialog.remove());
+  const stopWatching = lock.onChange(() => void render());
+  dialog.addEventListener('close', () => {
+    stopWatching();
+    dialog.remove();
+  });
 
   async function act(fn: () => Promise<Track>, done: string): Promise<void> {
     try {
@@ -205,7 +220,7 @@ export function openMatchDetails(initial: Track, { projectId, onChange }: Option
   function analysisEditor(r: NonNullable<NonNullable<Track['analysis']>['result']>): HTMLElement {
     const bpm = el('input', { id: 'edit-bpm', type: 'number', min: '40', max: '250', step: '0.01', class: 'field-input w-32', 'aria-describedby': 'edit-bpm-error' });
     bpm.value = String(Math.round(r.bpm * 100) / 100);
-    const key = el('select', { id: 'edit-key', class: 'field-input w-40' }, ...KEYS.map(([k, c]) => el('option', { value: k }, `${k} (${c})`)));
+    const key = el('select', { id: 'edit-key', class: 'field-input w-40' }, ...KEYS.map(([k]) => el('option', { value: k }, k)));
     key.value = r.key;
     const error = el('p', { id: 'edit-bpm-error', class: 'field-error' });
     const half = el('button', { type: 'button', class: 'btn btn-secondary btn-sm' }, 'Half');
@@ -251,16 +266,20 @@ export function openMatchDetails(initial: Track, { projectId, onChange }: Option
     const percent = (c: number) => `${Math.round(c * 100)}%`;
     return card(
       'analysis-heading-details',
-      'BPM and key',
+      'BPM, key and energy',
       r?.lowConfidence ? el('span', { class: 'status-badge', 'data-status': 'needs-review' }, 'Check') : r?.edited ? el('span', { class: 'status-badge', 'data-status': 'done' }, 'Set by you') : null,
       r
         ? el(
             'dl',
             { class: 'detail-grid' },
             fact('BPM', `${Math.round(r.bpm)} · ${percent(r.bpmConfidence)}`),
-            fact('Key', `${r.key} (${r.camelot}) · ${percent(r.keyConfidence)}`),
+            fact('Key', `${r.key} · ${percent(r.keyConfidence)}`),
+            fact('Energy', score(r.energy)),
+            fact('Danceability', score(r.danceability)),
             fact('First beat', seconds(r.grid.firstBeatSec)),
-            fact('First downbeat', `${seconds(r.grid.firstDownbeatSec)} · ${percent(r.grid.downbeatConfidence)}`),
+            track.userDownbeatSec === null
+              ? fact('First downbeat', `${seconds(r.grid.firstDownbeatSec)} · ${percent(r.grid.downbeatConfidence)}`)
+              : fact('Bar 1', `${seconds(track.userDownbeatSec)} · set by you`),
             fact('File tags', a.tagsWritten ? 'Saved in the MP3' : 'MP3 only'),
           )
         : el('p', { class: 'detail-muted' }, a.message ?? 'Analysis failed.'),
@@ -273,13 +292,34 @@ export function openMatchDetails(initial: Track, { projectId, onChange }: Option
   function cuesCard(): HTMLElement | null {
     const cues = track.analysis?.result?.cues;
     if (!cues) return null;
+    const mine = track.userCues;
+    const edit = el('button', { type: 'button', class: 'btn btn-primary btn-sm', 'aria-haspopup': 'dialog' }, 'Edit cues');
+    edit.disabled = !track.download?.filePath;
+    edit.addEventListener('click', () =>
+      openCueEditor(track, {
+        onChange: (next) => {
+          track = next;
+          onChange(next);
+          void render();
+          status.textContent = next.userCues ? 'Cues saved. Export uses your cues.' : 'Back to the detected cues.';
+        },
+      }),
+    );
     const at = (sec: number) => `${Math.floor(sec / 60)}:${(sec % 60).toFixed(1).padStart(4, '0')}`;
-    const hot = cues.points.filter((p) => p.kind === 'hot');
-    const memory = cues.points.filter((p) => p.kind === 'memory').length;
+    const points = mine ?? cues.points;
+    const hot = points.filter((p) => p.kind === 'hot');
+    const withMemory = hot.filter((p) => p.memory).length;
+    const memoryOnly = points.filter((p) => p.kind === 'memory').length;
+    const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    const memoryNote = `${plural(withMemory, 'hot cue')} also saved as memory cues, plus ${plural(memoryOnly, 'memory-only cue')}.`;
     return card(
       'cues-heading',
       'Cue points',
-      cues.lowConfidence ? el('span', { class: 'status-badge', 'data-status': 'needs-review' }, 'Check') : `${Math.round(cues.confidence * 100)}% confidence`,
+      mine
+        ? el('span', { class: 'status-badge', 'data-status': 'done' }, 'Edited by you')
+        : cues.lowConfidence
+          ? el('span', { class: 'status-badge', 'data-status': 'needs-review' }, 'Check')
+          : `${Math.round(cues.confidence * 100)}% confidence`,
       el(
         'ol',
         { class: 'cue-list' },
@@ -296,9 +336,12 @@ export function openMatchDetails(initial: Track, { projectId, onChange }: Option
       el(
         'p',
         { class: 'detail-muted' },
-        `Plus ${memory} memory cue${memory === 1 ? '' : 's'}, one at each section start. All cues sit on downbeats and are exported to rekordbox.xml.`,
+        mine
+          ? `${memoryNote} Your cues replace the detected ones in rekordbox.xml and stay when the track is analyzed again.`
+          : `${memoryNote} All cues sit on downbeats and are exported to rekordbox.xml.`,
       ),
-      cues.lowConfidence ? el('p', { class: 'font-semibold' }, 'The phrases in this track were unclear or no drop was found. Check the cues in your DJ software before playing it out.') : null,
+      el('div', {}, edit),
+      !mine && cues.lowConfidence ? el('p', { class: 'font-semibold' }, 'The phrases in this track were unclear or no drop was found. Check the cues in your DJ software before playing it out.') : null,
     );
   }
 
@@ -349,6 +392,12 @@ export function openMatchDetails(initial: Track, { projectId, onChange }: Option
         status,
       ),
     );
+    // A run in progress may change this track, so its actions wait until the run finishes. Links stay usable.
+    const owner = lock.owner();
+    if (owner) {
+      for (const control of dialog.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement>('.detail-card :is(button, input, select)')) control.disabled = true;
+      dialog.querySelector('.drawer-head')?.after(el('p', { class: 'run-note', role: 'status' }, lockMessage(owner)));
+    }
   }
 
   void render().then(() => {

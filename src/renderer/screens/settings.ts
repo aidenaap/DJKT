@@ -75,6 +75,23 @@ export async function renderSettings(root: HTMLElement): Promise<void> {
     );
   });
 
+  const rangeOptions = (
+    [
+      ['70-140', '70–140 BPM', 'Hip-hop, pop, rock, reggae, R&B, Afrobeats. Tracks over 140 BPM show at half tempo.'],
+      ['78-156', '78–156 BPM', 'Mixed sets: house, disco and pop. Tracks under 78 BPM show doubled; over 156, halved.'],
+      ['88-176', '88–176 BPM', 'Club music: house, techno, drum and bass. Tracks under 88 BPM show at double tempo.'],
+    ] as const
+  ).map(([value, label, hint]) => {
+    const radio = el('input', { type: 'radio', name: 'bpmRange', id: `bpm-${value}`, value, 'aria-describedby': `bpm-${value}-hint` });
+    radio.checked = settings.bpmRange === value;
+    return el(
+      'div',
+      { class: 'flex items-start gap-2' },
+      radio,
+      el('div', {}, el('label', { for: `bpm-${value}` }, label), el('p', { id: `bpm-${value}-hint`, class: 'text-base text-ink-soft' }, hint)),
+    );
+  });
+
   const toolsText = el('p', { id: 'tools-folder', class: 'break-all tabular-nums' });
   const toolsStatus = el('p', { role: 'status', 'aria-live': 'polite', class: 'font-semibold' });
   const usePath = el('button', { type: 'button', class: 'btn btn-secondary btn-sm' }, 'Use system PATH');
@@ -133,6 +150,17 @@ export async function renderSettings(root: HTMLElement): Promise<void> {
     ),
     el(
       'fieldset',
+      { class: 'flex max-w-[68ch] flex-col gap-3', 'aria-describedby': 'bpm-range-help' },
+      el('legend', { class: 'mb-2 text-2xl font-bold font-condensed' }, 'BPM range'),
+      el(
+        'p',
+        { id: 'bpm-range-help', class: 'text-base text-ink-soft' },
+        'Tempo detection can land on half or double the real BPM. Every result is folded into this range. After changing it, run analysis again; BPMs you fixed by hand are kept.',
+      ),
+      ...rangeOptions,
+    ),
+    el(
+      'fieldset',
       { class: 'flex max-w-[68ch] flex-col gap-4' },
       el('legend', { class: 'mb-2 text-2xl font-bold font-condensed' }, 'YouTube downloads'),
       el(
@@ -175,6 +203,7 @@ export async function renderSettings(root: HTMLElement): Promise<void> {
       reviewThreshold: fields.reviewThreshold.input.valueAsNumber,
       youtubeDownloads: downloadsToggle.checked,
       audioFormat: (form.querySelector<HTMLInputElement>('input[name="audioFormat"]:checked')?.value ?? 'mp3-320') as Settings['audioFormat'],
+      bpmRange: (form.querySelector<HTMLInputElement>('input[name="bpmRange"]:checked')?.value ?? '70-140') as Settings['bpmRange'],
     };
     try {
       settings = await window.api.settings.update(patch);

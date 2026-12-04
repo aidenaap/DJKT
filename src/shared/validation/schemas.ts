@@ -39,7 +39,47 @@ export const analysisEditSchema = z.object({
 });
 export type AnalysisEdit = z.infer<typeof analysisEditSchema>;
 
-export const exportStartSchema = z.object({ projectId: projectIdSchema, zip: z.boolean() });
+const cuePointSchema = z
+  .object({
+    name: z.string().trim().max(40, 'Keep cue names to 40 characters.'),
+    kind: z.enum(['hot', 'memory']),
+    slot: z.number().int().min(0).max(7).nullable(),
+    startSec: z.number().min(0).max(24 * 3600),
+    section: z.enum(['intro', 'main', 'build', 'drop', 'breakdown', 'outro']),
+    memory: z.boolean().default(true),
+  })
+  .refine((c) => (c.kind === 'hot') === (c.slot !== null), { message: 'Hot cues need a slot; memory cues have none.' });
+
+/** The user's cues for one track. Each hot cue slot (A-H) is used once. */
+export const cuesSaveSchema = z
+  .object({
+    trackId: trackIdSchema,
+    points: z.array(cuePointSchema).max(64, 'A track can have up to 64 cues.'),
+    /** Bar 1 set by the user. Null keeps the analyzer's first downbeat. */
+    downbeatSec: z.number().min(0).max(24 * 3600).nullable().default(null),
+  })
+  .refine((r) => new Set(r.points.flatMap((c) => (c.slot === null ? [] : [c.slot]))).size === r.points.filter((c) => c.slot !== null).length, {
+    message: 'Each hot cue letter can be used once.',
+  });
+export type CuesSave = z.infer<typeof cuesSaveSchema>;
+
+export const EXPORT_TARGETS = ['rekordbox', 'serato', 'traktor'] as const;
+export type ExportTarget = (typeof EXPORT_TARGETS)[number];
+
+export const exportStartSchema = z.object({
+  projectId: projectIdSchema,
+  /** The DJ app the cues are written for; the user picks one before exporting. */
+  target: z.enum(EXPORT_TARGETS, { message: 'Choose rekordbox, Serato or Traktor first.' }),
+  zip: z.boolean(),
+  /** Portable zip: the folder on the other computer where it will be unzipped, so rekordbox.xml can point there. */
+  targetFolder: z
+    .string()
+    .trim()
+    .max(400, 'Keep the folder path under 400 characters.')
+    .regex(/^(?:[A-Za-z]:[\\/]|\/)/, 'Enter a full folder path, such as C:\\Users\\Name\\Music\\Set or /Users/name/Music/Set.')
+    .nullable()
+    .default(null),
+});
 export type ExportStart = z.infer<typeof exportStartSchema>;
 
 export const matchStartSchema = z.object({
@@ -61,6 +101,12 @@ export const folderPurposeSchema = z.enum(['library', 'tools']);
 export const audioFormatSchema = z.enum(['mp3-320', 'm4a']);
 export type AudioFormat = z.infer<typeof audioFormatSchema>;
 
+/** One-octave tempo ranges, min to max BPM. A tempo outside the chosen one is reported at its half or double. */
+export const BPM_RANGES = ['70-140', '78-156', '88-176'] as const;
+export const bpmRangeSchema = z.enum(BPM_RANGES);
+export type BpmRange = z.infer<typeof bpmRangeSchema>;
+export const bpmBounds = (range: BpmRange) => range.split('-').map(Number) as [min: number, max: number];
+
 export type DownloadStart = z.infer<typeof downloadStartSchema>;
 export type FolderPurpose = z.infer<typeof folderPurposeSchema>;
 export type MatchStart = z.infer<typeof matchStartSchema>;
@@ -81,6 +127,7 @@ export const settingsSchema = z
     /** Folder holding yt-dlp.exe and ffmpeg.exe. Null: use the system PATH. */
     toolsFolder: z.string().max(1024).nullable(),
     audioFormat: audioFormatSchema,
+    bpmRange: bpmRangeSchema,
   })
   .refine((s) => s.reviewThreshold < s.highConfidenceThreshold, {
     message: 'Review threshold must be lower than the high-confidence threshold.',
@@ -97,6 +144,7 @@ export const settingsPatchSchema = z
     youtubeDownloads: z.boolean(),
     toolsFolder: z.string().max(1024).nullable(),
     audioFormat: audioFormatSchema,
+    bpmRange: bpmRangeSchema,
   })
   .partial()
   .strict();
@@ -113,4 +161,5 @@ export const DEFAULT_SETTINGS: Settings = {
   youtubeDownloads: false,
   toolsFolder: null,
   audioFormat: 'mp3-320',
+  bpmRange: '70-140',
 };

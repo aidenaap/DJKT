@@ -2,11 +2,13 @@ import { mkdtemp, readFile, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { exportProject } from '../../src/core/export/export-project';
+import { exportProject, targetPath } from '../../src/core/export/export-project';
 import { buildM3u } from '../../src/core/export/m3u';
 import { buildRekordboxXml, fileUri } from '../../src/core/export/rekordbox-xml';
+import { normalizeCues, withDownbeat } from '../../src/core/cues/user-cues';
 import type { ExportTrack } from '../../src/core/export/types';
-import type { AnalysisResult } from '../../src/shared/types/api';
+import type { AnalysisResult, CuePoint } from '../../src/shared/types/api';
+import { exportStartSchema } from '../../src/shared/validation/schemas';
 
 const analysis: AnalysisResult = {
   analyzerVersion: 1,
@@ -23,9 +25,8 @@ const analysis: AnalysisResult = {
     lowConfidence: false,
     sections: [{ label: 'intro', startSec: 0.452, bars: 16 }, { label: 'drop', startSec: 23.04, bars: 32 }],
     points: [
-      { name: 'Intro', kind: 'hot', slot: 0, startSec: 0.452, section: 'intro' },
-      { name: 'Intro', kind: 'memory', slot: null, startSec: 0.452, section: 'intro' },
-      { name: 'Drop', kind: 'hot', slot: 2, startSec: 23.04, section: 'drop' },
+      { name: 'Intro', kind: 'hot', slot: 0, startSec: 0.452, section: 'intro', memory: true },
+      { name: 'Drop', kind: 'hot', slot: 2, startSec: 23.04, section: 'drop', memory: false },
     ],
   },
 };
@@ -37,6 +38,7 @@ const track = (over: Partial<ExportTrack> = {}): ExportTrack => ({
   durationMs: 240400,
   filePath: 'C:\\Music\\My Set\\A - Song #1.mp3',
   analysis,
+  cues: analysis.cues!.points,
   ...over,
 });
 
@@ -47,16 +49,39 @@ describe('rekordbox xml', () => {
   });
 
   it('writes rounded AverageBpm, key, a precise grid and the playlist in order', () => {
-    const xml = buildRekordboxXml('Friday & more', [track(), track({ analysis: null, title: 'Two' })]);
+    const xml = buildRekordboxXml('Friday & more', [track(), track({ analysis: null, cues: [], title: 'Two' })]);
     expect(xml).toContain('Name="Rock &amp; Roll &quot;Live&quot;" Artist="A &lt;B&gt;"');
     expect(xml).toContain('TotalTime="240" AverageBpm="170.00" Tonality="F#m"');
     expect(xml).toContain('<TEMPO Inizio="0.452" Bpm="169.99" Metro="4/4" Battito="1"/>');
     expect(xml).toContain('<POSITION_MARK Name="Intro" Type="0" Start="0.452" Num="0" Red="40" Green="226" Blue="20"/>');
     expect(xml).toContain('<POSITION_MARK Name="Intro" Type="0" Start="0.452" Num="-1"/>');
     expect(xml).toContain('<POSITION_MARK Name="Drop" Type="0" Start="23.040" Num="2" Red="230" Green="40" Blue="40"/>');
+    expect(xml).not.toContain('Start="23.040" Num="-1"');
     expect(xml).toContain('<TRACK TrackID="2" Name="Two" Artist="A &lt;B&gt;" Album="" TotalTime="240" AverageBpm="0.00" Tonality=""');
     expect(xml).toContain('<NODE Name="Friday &amp; more" Type="1" KeyType="0" Entries="2">');
     expect(xml.indexOf('<TRACK Key="1"/>')).toBeLessThan(xml.indexOf('<TRACK Key="2"/>'));
+  });
+
+  it('writes the cues it is given, such as the user’s edited ones', () => {
+    const xml = buildRekordboxXml('Set', [track({ cues: [{ name: 'My cue', kind: 'hot', slot: 7, startSec: 12.5, section: 'outro', memory: true }] })]);
+    expect(xml).toContain('<POSITION_MARK Name="My cue" Type="0" Start="12.500" Num="7" Red="180" Green="50" Blue="255"/>');
+    expect(xml).not.toContain('Name="Drop"');
+  });
+});
+
+describe('user cues', () => {
+  it('folds memory cues that copy a hot cue into its memory flag', () => {
+    const points = normalizeCues([
+      { name: 'Intro', kind: 'hot', slot: 0, startSec: 0.452, section: 'intro' } as CuePoint,
+      { name: 'Intro', kind: 'memory', slot: null, startSec: 0.46, section: 'intro' } as CuePoint,
+      { name: 'Build', kind: 'memory', slot: null, startSec: 15.5, section: 'build' } as CuePoint,
+    ]);
+    expect(points.map((p) => [p.name, p.kind, p.memory])).toEqual([['Intro', 'hot', true], ['Build', 'memory', true]]);
+  });
+
+  it('moves bar 1 of the export grid to the user’s downbeat', () => {
+    expect(withDownbeat(analysis, 1.8)?.grid.firstDownbeatSec).toBe(1.8);
+    expect(withDownbeat(analysis, null)).toBe(analysis);
   });
 });
 
@@ -72,14 +97,37 @@ describe('exportProject', () => {
     const folder = await mkdtemp(join(tmpdir(), 'export-'));
     const filePath = join(folder, 'a.mp3');
     await writeFile(filePath, 'audio');
-    const r = await exportProject({ name: 'Set', folder, fileStem: 'Set', tracks: [track({ filePath })], zip: true });
+    const r = await exportProject({ name: 'Set', folder, fileStem: 'Set', tracks: [track({ filePath })], target: 'rekordbox', zip: true });
     expect(r).toMatchObject({ tracks: 1, analyzed: 1 });
     expect(await readFile(r.m3uPath, 'utf8')).toContain('\r\na.mp3\r\n');
-    expect(await readFile(r.xmlPath, 'utf8')).toContain('a.mp3');
+    expect(await readFile(r.libraryPath!, 'utf8')).toContain('a.mp3');
     expect((await stat(r.zipPath!)).size).toBeGreaterThan(0);
   });
 
+  it('adds a rekordbox.xml for the other computer’s folder to a portable zip', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'export-'));
+    const filePath = join(folder, 'a b.mp3');
+    await writeFile(filePath, 'audio');
+    const r = await exportProject({ name: 'Set', folder, fileStem: 'Set', tracks: [track({ filePath })], target: 'rekordbox', zip: true, targetFolder: 'D:\\DJ\\Set\\' });
+    const zip = await readFile(r.zipPath!, 'latin1');
+    expect(zip).toContain('Set - rekordbox.xml');
+    expect(zip).toContain('Location="file://localhost/D:/DJ/Set/a%20b.mp3"');
+    expect(await readFile(r.libraryPath!, 'utf8')).not.toContain('D:/DJ');
+  });
+
+  it('joins file names with the other computer’s separator', () => {
+    expect(targetPath('C:\\Music\\Set', 'a.mp3')).toBe('C:\\Music\\Set\\a.mp3');
+    expect(targetPath('/Users/me/Music/Set/', 'a.mp3')).toBe('/Users/me/Music/Set/a.mp3');
+  });
+
+  it('accepts only full folder paths for a portable zip', () => {
+    expect(exportStartSchema.safeParse({ projectId: 1, target: 'serato', zip: true, targetFolder: 'Music/Set' }).success).toBe(false);
+    expect(exportStartSchema.parse({ projectId: 1, target: 'traktor', zip: true, targetFolder: ' /Users/me/Set ' }).targetFolder).toBe('/Users/me/Set');
+    expect(exportStartSchema.parse({ projectId: 1, target: 'rekordbox', zip: false }).targetFolder).toBeNull();
+    expect(exportStartSchema.safeParse({ projectId: 1, zip: false }).success).toBe(false);
+  });
+
   it('refuses an export with no downloaded tracks', async () => {
-    await expect(exportProject({ name: 'Set', folder: tmpdir(), fileStem: 'Set', tracks: [], zip: false })).rejects.toThrow('No downloaded tracks');
+    await expect(exportProject({ name: 'Set', folder: tmpdir(), fileStem: 'Set', tracks: [], target: 'rekordbox', zip: false })).rejects.toThrow('No downloaded tracks');
   });
 });

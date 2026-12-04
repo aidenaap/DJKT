@@ -1,4 +1,4 @@
-import type { AnalysisEdit, ColumnMapping, DownloadStart, ExportStart, FolderPurpose, ImportCommit, ImportFile, MatchStart, SelectCandidate, Settings, SettingsPatch } from '../validation/schemas';
+import type { AnalysisEdit, ColumnMapping, CuesSave, DownloadStart, ExportStart, ExportTarget, FolderPurpose, ImportCommit, ImportFile, MatchStart, SelectCandidate, Settings, SettingsPatch } from '../validation/schemas';
 
 export interface Project {
   id: number;
@@ -25,6 +25,10 @@ export interface Track {
   download: TrackDownload | null;
   /** BPM, beat grid and key of the downloaded file. Null until it has been analyzed. */
   analysis: TrackAnalysis | null;
+  /** Cues the user set in the cue editor. They replace the detected cues everywhere and survive re-analysis. Null until saved. */
+  userCues: CuePoint[] | null;
+  /** Where the user set bar 1 in the cue editor, in seconds. Null: the analyzer's first downbeat. */
+  userDownbeatSec: number | null;
 }
 
 /** As returned by the analyzer helper (analyzer/audio_analyzer/analyze.py). Confidences are 0–1. */
@@ -41,6 +45,10 @@ export interface AnalysisResult {
   /** e.g. "11A". */
   camelot: string;
   keyConfidence: number;
+  /** 1-10: loudness, kick, onset density and spectral change, lowered by quiet stretches. Missing before analyzer version 3. */
+  energy?: number;
+  /** 1-10: steady beat grid, kick on the beat and repeating bars. Missing before analyzer version 3. */
+  danceability?: number;
   /** The grid or key is uncertain; the user should check by ear. */
   lowConfidence: boolean;
   /** The user set or confirmed the BPM and key in track details. Kept when the track is analyzed again. */
@@ -58,6 +66,8 @@ export interface CuePoint {
   slot: number | null;
   startSec: number;
   section: SectionLabel;
+  /** Also export a memory cue at this spot. Always true for memory cues; on by default for hot cues. */
+  memory: boolean;
 }
 
 /** Detected by the analyzer. User edits will be stored apart from this, so re-analysis never replaces them. */
@@ -133,12 +143,16 @@ export type AnalysisProgress = MatchProgress;
 
 /** Files written by an export. zipPath is null when no zip was asked for. */
 export interface ExportResult {
-  xmlPath: string;
+  target: ExportTarget;
+  /** rekordbox.xml or Traktor .nml; null for Serato, whose cues are written into the MP3s. */
+  libraryPath: string | null;
   m3uPath: string;
   zipPath: string | null;
   tracks: number;
   /** Tracks exported with BPM, key and beat grid. */
   analyzed: number;
+  /** Serato: MP3s whose cues and grid were written into their tags. */
+  tagged: number;
 }
 
 /** Installed versions, or null when the tool could not be run. */
@@ -158,7 +172,7 @@ export type ImportPreview =
   /** Unrecognized CSV: the user maps columns, then commits with that mapping. */
   | { status: 'needs-mapping'; headers: string[]; sampleRows: string[][] };
 
-export type { AnalysisEdit, ColumnMapping, DownloadStart, ExportStart, FolderPurpose, ImportCommit, ImportFile, MatchStart, SelectCandidate };
+export type { AnalysisEdit, ColumnMapping, CuesSave, DownloadStart, ExportStart, ExportTarget, FolderPurpose, ImportCommit, ImportFile, MatchStart, SelectCandidate };
 
 /** The only surface the renderer can reach. Exposed by the preload as `window.api`. */
 export interface Api {
@@ -207,6 +221,14 @@ export interface Api {
     /** Saves the user's BPM and key (or confirms them), rewrites MP3 tags and clears Check. */
     edit(request: AnalysisEdit): Promise<Track>;
     onProgress(listener: (progress: AnalysisProgress) => void): () => void;
+  };
+  cues: {
+    /** Saves the user's cues for a track; export uses them in place of the detected ones. */
+    save(request: CuesSave): Promise<Track>;
+    /** Deletes the user's cues, so the detected cues apply again. */
+    reset(trackId: number): Promise<Track>;
+    /** The track's downloaded audio, for the editor's waveform and preview. */
+    audio(trackId: number): Promise<{ data: Uint8Array<ArrayBuffer>; type: string }>;
   };
   exports: {
     /** Writes rekordbox.xml and an .m3u8 for the project's downloaded tracks, plus a zip when asked. */

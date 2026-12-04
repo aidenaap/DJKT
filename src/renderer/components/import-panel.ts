@@ -1,6 +1,7 @@
 import type { ColumnMapping, ImportFile, ImportPreview, SourceType, Track } from '../../shared/types/api';
 import { MAX_IMPORT_CHARS } from '../../shared/constants/limits';
 import { el, errorMessage } from './dom';
+import { lockMessage, type RunLock } from './run-lock';
 
 const SOURCE_LABELS: Record<SourceType, string> = {
   'spotify-account-export': 'Spotify account data export',
@@ -23,16 +24,18 @@ interface Options {
   /** Tracks currently in the project, so a re-import can confirm before replacing them. */
   currentCount: () => number;
   onImported: (tracks: Track[]) => void;
+  /** Shared by the project's steps: one run at a time. */
+  lock: RunLock;
 }
 
 const ZONE_TEXT = 'Drag a .csv or .json playlist export here, or choose Browse files.';
 
 /** Processing step 01: drag-and-drop or browse import, preview, choose a playlist or map CSV columns, then commit. */
-export function createImportPanel({ projectId, currentCount, onImported }: Options) {
+export function createImportPanel({ projectId, currentCount, onImported, lock }: Options) {
   const status = el('p', { role: 'status', 'aria-live': 'polite', class: 'text-sm font-semibold' });
   const step = el('div', { class: 'flex max-w-4xl flex-col gap-6' });
   const fileInput = el('input', { type: 'file', accept: '.csv,.tsv,.json', class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true' });
-  const browse = el('button', { type: 'button', class: 'btn' }, 'Browse files');
+  const browse = el('button', { type: 'button', class: 'btn btn-primary' }, 'Browse files');
   const chip = el('span', { class: 'status-badge' });
   const bar = el('progress', { class: 'match-progress', max: '1', value: '0', 'aria-label': 'Playlist imported' });
   const count = el('p', { class: 'text-sm tabular-nums' });
@@ -65,7 +68,16 @@ export function createImportPanel({ projectId, currentCount, onImported }: Optio
     if (file) void load(file);
   });
 
+  /** True, with the reason shown, while another step runs. */
+  function blocked(): boolean {
+    const owner = lock.owner();
+    if (!owner || !lock.blocks('Import')) return false;
+    status.textContent = lockMessage(owner);
+    return true;
+  }
+
   async function load(file: File): Promise<void> {
+    if (blocked()) return;
     step.replaceChildren();
     if (file.size > MAX_IMPORT_CHARS) {
       status.textContent = 'This file is larger than 20 MB. Split the playlist and import it in parts.';
@@ -83,15 +95,20 @@ export function createImportPanel({ projectId, currentCount, onImported }: Optio
   }
 
   async function commit(file: ImportFile, playlistIndex: number, mapping: ColumnMapping | null): Promise<void> {
+    if (blocked()) return;
     const existing = currentCount();
     if (existing > 0 && !confirm(`Replace the ${plural(existing, 'track')} in this project with the new playlist?`)) return;
+    lock.set('Import', true);
     try {
       const tracks = await window.api.imports.commit({ projectId, file, playlistIndex, mapping });
       step.replaceChildren();
       status.textContent = `Imported ${plural(tracks.length, 'track')}.`;
+      lock.set('Import', false);
       onImported(tracks);
     } catch (e) {
       status.textContent = `Import failed. ${errorMessage(e)}`;
+    } finally {
+      lock.set('Import', false);
     }
   }
 
@@ -195,7 +212,7 @@ export function createImportPanel({ projectId, currentCount, onImported }: Optio
   const element = el(
     'section',
     { 'aria-labelledby': 'import-heading', class: 'panel' },
-    el('div', { class: 'panel-head' }, el('span', { class: 'step', 'aria-hidden': 'true' }, '01'), el('h2', { id: 'import-heading' }, 'Import playlist'), chip),
+    el('div', { class: 'panel-head' }, el('span', { class: 'step', 'aria-hidden': 'true' }, '01'), el('h2', { id: 'import-heading' }, 'Import playlist')),
     el(
       'div',
       { class: 'panel-body' },
@@ -209,14 +226,15 @@ export function createImportPanel({ projectId, currentCount, onImported }: Optio
       zone,
       step,
     ),
-    el('div', { class: 'panel-controls' }, el('div', { class: 'flex flex-col gap-2' }, count, bar), status, el('div', { class: 'panel-actions' }, browse)),
+    el('div', { class: 'panel-controls' }, el('div', { class: 'panel-meter' }, el('div', { class: 'panel-meter-row' }, count, chip), bar), status, el('div', { class: 'panel-actions' }, browse)),
   );
 
-  /** Card state from the saved track count. Orange Browse only while there is no playlist yet. */
+  /** Card state from the saved track count. Browse and drop are off while another step runs. */
   function refresh(): void {
     const n = currentCount();
     [chip.dataset['status'], chip.textContent] = n ? ['done', 'Imported'] : ['pending', 'Not started'];
-    browse.className = `btn ${n ? 'btn-secondary' : 'btn-primary'}`;
+    browse.disabled = lock.blocks('Import');
+    zone.dataset['disabled'] = String(lock.blocks('Import'));
     bar.dataset['state'] = 'idle';
     bar.value = n ? 1 : 0;
     count.textContent = n ? `${plural(n, 'track')} imported. A new file replaces them.` : 'No playlist imported yet';

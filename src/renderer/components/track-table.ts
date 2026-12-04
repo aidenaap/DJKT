@@ -93,7 +93,7 @@ function keyCell(t: Track, onOpen: (track: Track) => void): Node {
   return el(
     'div',
     { class: 'track-text' },
-    el('span', { class: 'whitespace-nowrap tabular-nums' }, `${result.camelot} · ${result.key}`),
+    el('span', { class: 'whitespace-nowrap tabular-nums' }, result.key),
     result.lowConfidence
       ? badgeButton(t, el('span', { class: 'status-badge', 'data-status': 'needs-review', title: 'The analyzer is unsure of this track’s BPM, beat grid or key. Check it by ear, then fix or confirm it.' }, 'Check'), onOpen)
       : null,

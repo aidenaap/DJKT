@@ -1,6 +1,7 @@
 import type { Database } from '../database';
 import type { ImportedTrack } from '../../playlist/types';
-import type { DownloadStatus, MatchStatus, SourceType, Track, TrackAnalysis } from '../../../shared/types/api';
+import { normalizeCues } from '../../cues/user-cues';
+import type { AnalysisResult, CuePoint, DownloadStatus, MatchStatus, SourceType, Track, TrackAnalysis } from '../../../shared/types/api';
 
 interface TrackRow {
   id: number;
@@ -30,7 +31,12 @@ interface TrackRow {
   a_result: string | null;
   a_tags: number | null;
   a_message: string | null;
+  u_cues: string | null;
+  u_downbeat: number | null;
 }
+
+const withCues = (result: AnalysisResult): AnalysisResult =>
+  result.cues ? { ...result, cues: { ...result.cues, points: normalizeCues(result.cues.points) } } : result;
 
 const toTrack = (r: TrackRow): Track => ({
   id: r.id,
@@ -60,7 +66,9 @@ const toTrack = (r: TrackRow): Track => ({
   analysis:
     r.a_status === null
       ? null
-      : { status: r.a_status, result: r.a_result === null ? null : JSON.parse(r.a_result), tagsWritten: r.a_tags === 1, message: r.a_message },
+      : { status: r.a_status, result: r.a_result === null ? null : withCues(JSON.parse(r.a_result) as AnalysisResult), tagsWritten: r.a_tags === 1, message: r.a_message },
+  userCues: r.u_cues === null ? null : normalizeCues(JSON.parse(r.u_cues) as CuePoint[]),
+  userDownbeatSec: r.u_downbeat,
 });
 
 const SELECT_TRACK = `
@@ -68,10 +76,12 @@ const SELECT_TRACK = `
          c.title AS c_title, c.artist AS c_artist, c.score AS c_score, c.source_url AS c_url,
          d.status AS d_status, d.title AS d_title, d.artist AS d_artist, d.duration_ms AS d_duration, d.score AS d_score,
          d.score_reasons_json AS d_reasons, d.source_url AS d_url, d.file_path AS d_file, d.message AS d_message,
-         a.status AS a_status, a.result_json AS a_result, a.tags_written AS a_tags, a.message AS a_message
+         a.status AS a_status, a.result_json AS a_result, a.tags_written AS a_tags, a.message AS a_message,
+         u.cues_json AS u_cues, u.downbeat_sec AS u_downbeat
   FROM tracks t LEFT JOIN candidates c ON c.id = t.selected_candidate_id
   LEFT JOIN audio_downloads d ON d.track_id = t.id
-  LEFT JOIN track_analysis a ON a.track_id = t.id`;
+  LEFT JOIN track_analysis a ON a.track_id = t.id
+  LEFT JOIN track_cues u ON u.track_id = t.id`;
 
 export function createTracksRepository(db: Database) {
   function listByProject(projectId: number): Track[] {

@@ -1,4 +1,4 @@
-# Local Playlist Matcher
+# Synthetic DJ
 
 Local-first Windows desktop app for matching playlist exports to recordings and organizing a music library.
 It can download audio from YouTube with yt-dlp; this is off by default and you are responsible for having the
@@ -78,9 +78,17 @@ core, leaving one free).
 
 - **Cue points:** downbeats are grouped into 8-bar phrases (placed where loudness, bass and timbre change most), and
   each phrase is labeled intro, main, build, drop, breakdown or outro from its loudness and bass. Hot cues A–F (Intro,
-  Main, Drop, Breakdown, Drop 2, Outro) and a memory cue at each section start are exported to rekordbox.xml as
+  Main, Drop, Breakdown, Drop 2, Outro), each also saved as a memory cue, plus a memory-only cue at other section
+  starts, are exported to rekordbox.xml as
   `POSITION_MARK`s in section colors. Unclear phrasing or no drop shows **Check** on the track's Cue points card.
   BPM and key you fixed in track details are kept when a track is analyzed again.
+- **Cue editor:** **Edit cues** on a track's Cue points card opens the waveform with the beat grid. Drag cues (they
+  snap to beats; hold Alt to place freely), nudge them by a beat or bar, add, remove, rename, recolor and preview them,
+  or reset to the detected cues. Each hot cue's **Memory** box (on by default) also writes a memory cue at the same
+  spot. **Set bar 1 here** restarts the bar count at the beat under the playhead; it is saved with the cues and used
+  as the export's beat grid start (`TEMPO Inizio`). Your cues are stored in their own table (`track_cues`), replace the detected ones in
+  rekordbox.xml and are never changed by re-analysis. The editor gets the audio over IPC, by track id, for files
+  the app downloaded; it plays from a `blob:` URL, so no custom protocol or `file://` access is needed.
 
 MP3, WAV, FLAC, AIFF and OGG are decoded with libsndfile; M4A needs ffmpeg (Settings › Download tools).
 Half/double tempo is ambiguous for some genres (85 vs 170 BPM); the grid is constant, so live or tempo-changing tracks
@@ -94,16 +102,24 @@ Licenses: see `THIRD_PARTY_NOTICES.md`. Only permissive or LGPL libraries are us
 
 ## Export for DJ software
 
-Step 05 in a project writes `<project> - rekordbox.xml` and `<project>.m3u8` to the project's folder for every
-downloaded track. The XML carries the whole-number BPM, key (e.g. `F#m`) and the precise constant beat grid
-(`TEMPO`); the M3U uses paths relative to the folder, for Mixxx, VirtualDJ and similar apps. **Also make a zip** adds
-`<project>.zip` with the audio and the M3U, to move the set to another PC (the XML points at this PC's files, so it is
-not in the zip). In rekordbox: Preferences › Advanced › Database › rekordbox xml › Imported Library, then turn on
-rekordbox xml in Preferences › View › Layout and import the playlist from the sidebar.
+Step 05 asks which app you play from, then writes its cues next to an `.m3u8` (paths relative to the folder, for any
+app) in the project's folder:
+
+- **rekordbox:** `<project> - rekordbox.xml` with whole-number `AverageBpm`, key, the precise constant grid
+  (`TEMPO`), hot cues and memory cues.
+- **Serato DJ:** hot cues A–H and the grid written into each MP3 as `Serato Markers2` and `Serato BeatGrid` GEOB
+  tags (layout from the reverse-engineered [serato-tags](https://github.com/Holzhaus/serato-tags) docs). Other tags
+  are kept byte for byte. M4A files and memory-only cues are skipped.
+- **Traktor:** `<project> - Traktor.nml` with BPM, `MUSICAL_KEY`, a grid marker (`CUE_V2` type 4), hot cues and a
+  playlist, for Traktor's Import Playlist.
+
+**Make a portable zip** writes `<project>.zip` with the audio at its root and the M3U. For rekordbox and Traktor,
+enter the folder you will unzip it to on the other computer and the zip also holds the XML or NML with locations in
+that folder; Serato's cues are already inside the MP3s.
 
 ## Troubleshooting
 
 `Error: Electron uninstall` means Electron's binary download was skipped during `npm install`.
 `npm run dev` now fetches it automatically; you can also run `node node_modules/electron/install.js`.
 
-Data is stored in `%APPDATA%/Local Playlist Matcher/library.db`.
+Data is stored in `%APPDATA%/Synthetic DJ/library.db`. Installs from before the rename keep using `%APPDATA%/Local Playlist Matcher`.

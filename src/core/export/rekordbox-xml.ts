@@ -1,5 +1,6 @@
 import type { SectionLabel } from '../../shared/types/api';
 import type { ExportTrack } from './types';
+import { xmlAttrs } from './xml';
 
 /** Hot cue colors by section, so a deck shows the track's shape at a glance. */
 const SECTION_RGB: Record<SectionLabel, [number, number, number]> = {
@@ -11,8 +12,6 @@ const SECTION_RGB: Record<SectionLabel, [number, number, number]> = {
   outro: [180, 50, 255],
 };
 
-const escape = (text: string) =>
-  text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]!).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
 
 /** rekordbox Location: file://localhost/C:/Music/My%20Song.mp3, each path segment percent-encoded. */
 export function fileUri(filePath: string): string {
@@ -22,24 +21,25 @@ export function fileUri(filePath: string): string {
   return `file://localhost${path.startsWith('/') ? '' : '/'}${path}`;
 }
 
-const attrs = (pairs: Record<string, string | number>) =>
-  Object.entries(pairs)
-    .map(([k, v]) => `${k}="${escape(String(v))}"`)
-    .join(' ');
+const attrs = xmlAttrs;
 
 /**
  * The beat grid and cue points of one track. Cues are POSITION_MARK elements: Type 0 (cue), Num 0-7 for hot cues
- * A-H with a section color, -1 for memory cues. The editor phase will pass the user's cues here in place of detected ones.
+ * A-H with a section color, -1 for memory cues. The caller passes the user's cues when they edited them.
  */
 function trackChildren(t: ExportTrack): string[] {
   const a = t.analysis;
   if (!a) return [];
   // The grid keeps the precise BPM so beats stay aligned across the whole track; only the shown BPM is rounded.
   const tempo = `<TEMPO ${attrs({ Inizio: a.grid.firstDownbeatSec.toFixed(3), Bpm: a.bpm.toFixed(2), Metro: `${a.grid.beatsPerBar}/4`, Battito: 1 })}/>`;
-  const marks = (a.cues?.points ?? []).map((p) => {
-    const base = { Name: p.name, Type: 0, Start: p.startSec.toFixed(3), Num: p.kind === 'hot' && p.slot !== null ? p.slot : -1 };
+  // A hot cue with its memory flag on also gets a memory cue (Num -1) at the same spot.
+  const marks = t.cues.flatMap((p) => {
+    const base = { Name: p.name, Type: 0, Start: p.startSec.toFixed(3) };
+    const memory = `<POSITION_MARK ${attrs({ ...base, Num: -1 })}/>`;
+    if (p.kind !== 'hot' || p.slot === null) return [memory];
     const [Red, Green, Blue] = SECTION_RGB[p.section];
-    return `<POSITION_MARK ${attrs(p.kind === 'hot' ? { ...base, Red, Green, Blue } : base)}/>`;
+    const hot = `<POSITION_MARK ${attrs({ ...base, Num: p.slot, Red, Green, Blue })}/>`;
+    return p.memory === false ? [hot] : [memory, hot];
   });
   return [tempo, ...marks];
 }
@@ -49,7 +49,7 @@ export function buildRekordboxXml(playlistName: string, tracks: ExportTrack[]): 
   const lines = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<DJ_PLAYLISTS Version="1.0.0">',
-    `  <PRODUCT ${attrs({ Name: 'Local Playlist Matcher', Version: '1.0', Company: '' })}/>`,
+    `  <PRODUCT ${attrs({ Name: 'Synthetic DJ', Version: '1.0', Company: '' })}/>`,
     `  <COLLECTION Entries="${tracks.length}">`,
   ];
   tracks.forEach((t, i) => {

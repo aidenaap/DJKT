@@ -11,6 +11,7 @@ import { createMusicBrainzProvider } from '../core/providers/search/musicbrainz'
 import { createYouTubeProvider } from '../core/providers/search/youtube';
 import { openDatabase } from '../core/storage/database';
 import { createAnalysisRepository } from '../core/storage/repositories/analysis';
+import { createCuesRepository } from '../core/storage/repositories/cues';
 import { createDownloadsRepository } from '../core/storage/repositories/downloads';
 import { createMatchesRepository } from '../core/storage/repositories/matches';
 import { createProjectsRepository } from '../core/storage/repositories/projects';
@@ -20,6 +21,11 @@ import { IPC } from '../shared/constants/ipc-channels';
 import { registerIpcHandlers } from './ipc/register';
 import { hardenApp } from './security/harden';
 import { createMainWindow } from './windows/main-window';
+
+// Renamed from Local Playlist Matcher: keep using the old data folder while it holds a library, so projects and settings stay.
+// Checks the database, not the folder: Electron creates the new folder (Crashpad) before this runs.
+const legacyData = join(app.getPath('appData'), 'Local Playlist Matcher');
+if (existsSync(join(legacyData, 'library.db'))) app.setPath('userData', legacyData);
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -60,7 +66,7 @@ app.whenReady().then(() => {
     matches,
     // Generic app identity only, per MusicBrainz rules. Add a public product URL here before distribution.
     provider: createMusicBrainzProvider({
-      userAgent: `LocalPlaylistMatcher/${app.getVersion()}`,
+      userAgent: `SyntheticDJ/${app.getVersion()}`,
       timeoutMs: () => settings.get().searchTimeoutSeconds * 1000,
     }),
     thresholds,
@@ -91,14 +97,16 @@ app.whenReady().then(() => {
   const analyzer = createAnalyzer(analyzerCommand);
   const analysisRunner = createAnalysisRunner({
     analysis: createAnalysisRepository(db, tracks),
-    analyzer: { ready: analyzer.ready, analyze: (filePath) => analyzer.analyze(filePath, tools().ffmpeg) },
+    analyzer: { ready: analyzer.ready, analyze: (filePath, bpmRange) => analyzer.analyze(filePath, tools().ffmpeg, bpmRange) },
+    bpmRange: () => settings.get().bpmRange,
     writeTags,
     onProgress: (progress) => {
       for (const win of BrowserWindow.getAllWindows()) win.webContents.send(IPC.analysisProgress, progress);
     },
   });
 
-  registerIpcHandlers({ projects, settings, tracks, matches, runner, downloads, downloadRunner, analysisRunner, projectFolder });
+  const cues = createCuesRepository(db, tracks);
+  registerIpcHandlers({ projects, settings, tracks, matches, runner, downloads, downloadRunner, analysisRunner, projectFolder, cues });
   let mainWindow = createMainWindow();
 
   app.on('second-instance', () => {
@@ -109,6 +117,7 @@ app.whenReady().then(() => {
     if (BrowserWindow.getAllWindows().length === 0) mainWindow = createMainWindow();
   });
   app.on('will-quit', () => {
+    analysisRunner.quit();
     analyzer.stop();
     db.close();
   });

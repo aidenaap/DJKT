@@ -27,6 +27,9 @@ export const IPC = {
   analysisEdit: 'analysis:edit',
   /** Main → renderer event. */
   analysisProgress: 'analysis:progress',
+  cuesSave: 'cues:save',
+  cuesReset: 'cues:reset',
+  cuesAudio: 'cues:audio',
   exportStart: 'export:start',
   exportReveal: 'export:reveal',
   toolsCheck: 'tools:check',

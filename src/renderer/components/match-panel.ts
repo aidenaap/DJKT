@@ -1,6 +1,7 @@
 import type { MatchProgress, Track } from '../../shared/types/api';
 import { MATCH_STATUS_LABELS, MATCH_STATUS_ORDER } from '../../shared/constants/match-status';
 import { el, errorMessage } from './dom';
+import type { RunLock } from './run-lock';
 
 interface Options {
   projectId: number;
@@ -9,6 +10,8 @@ interface Options {
   onTrack: (track: Track) => void;
   /** Track being searched now, or null when idle. */
   onCurrent: (trackId: number | null) => void;
+  /** Shared by the project's steps: one run at a time. */
+  lock: RunLock;
 }
 
 const needsSearch = (t: Track) => !t.matchManual && (t.matchStatus === 'pending' || t.matchStatus === 'failed');
@@ -32,8 +35,8 @@ function matchState(all: Track[]): [status: string, label: string] {
 }
 
 /** Processing step 02: start, cancel and progress for a matching run. Survives leaving and reopening the project. */
-export function createMatchPanel({ projectId, tracks, onTrack, onCurrent }: Options) {
-  const start = el('button', { type: 'button', class: 'btn btn-secondary' });
+export function createMatchPanel({ projectId, tracks, onTrack, onCurrent, lock }: Options) {
+  const start = el('button', { type: 'button', class: 'btn btn-primary' });
   const cancel = el('button', { type: 'button', class: 'btn btn-secondary', hidden: '' }, 'Cancel');
   const chip = el('span', { class: 'status-badge' });
   const bar = el('progress', { class: 'match-progress', max: '1', value: '0' });
@@ -43,7 +46,7 @@ export function createMatchPanel({ projectId, tracks, onTrack, onCurrent }: Opti
   const element = el(
     'section',
     { 'aria-labelledby': 'match-heading', class: 'panel' },
-    el('div', { class: 'panel-head' }, el('span', { class: 'step', 'aria-hidden': 'true' }, '02'), el('h2', { id: 'match-heading' }, 'Clean titles'), chip),
+    el('div', { class: 'panel-head' }, el('span', { class: 'step', 'aria-hidden': 'true' }, '02'), el('h2', { id: 'match-heading' }, 'Clean titles')),
     el(
       'div',
       { class: 'panel-body' },
@@ -53,21 +56,20 @@ export function createMatchPanel({ projectId, tracks, onTrack, onCurrent }: Opti
         'Checks each track’s title, artist and ISRC on MusicBrainz, an open music database, to confirm the right version. About one track per second. Your own choices are kept on re-run.',
       ),
     ),
-    el('div', { class: 'panel-controls' }, el('div', { class: 'flex flex-col gap-2' }, count, bar), status, el('div', { class: 'panel-actions' }, start, cancel)),
+    el('div', { class: 'panel-controls' }, el('div', { class: 'panel-meter' }, el('div', { class: 'panel-meter-row' }, count, chip), bar), status, el('div', { class: 'panel-actions' }, start, cancel)),
   );
 
   let running = false;
 
   function idle(): void {
     running = false;
+    lock.set('Matching', false);
     const all = tracks();
     const pending = all.filter(needsSearch).length;
     const matched = all.filter((t) => t.bestCandidate).length;
     start.textContent = pending > 0 ? `Match ${pending.toLocaleString()} track${pending === 1 ? '' : 's'}` : 'Re-run matching';
-    // Orange only while there is work to start; a re-run is a secondary action.
-    start.className = `btn ${pending > 0 ? 'btn-primary' : 'btn-secondary'}`;
     start.dataset['scope'] = pending > 0 ? 'unmatched' : 'all';
-    start.disabled = all.length === 0;
+    start.disabled = all.length === 0 || lock.blocks('Matching');
     start.hidden = false;
     cancel.hidden = true;
     [chip.dataset['status'], chip.textContent] = matchState(all);
@@ -84,6 +86,7 @@ export function createMatchPanel({ projectId, tracks, onTrack, onCurrent }: Opti
     if (p.track) onTrack(p.track);
     if (p.state === 'running') {
       running = true;
+      lock.set('Matching', true);
       start.hidden = true;
       cancel.hidden = false;
       cancel.disabled = false;
@@ -110,14 +113,15 @@ export function createMatchPanel({ projectId, tracks, onTrack, onCurrent }: Opti
   start.addEventListener('click', async () => {
     const scope = start.dataset['scope'] === 'all' ? 'all' : 'unmatched';
     start.disabled = true; // no double start while the request is in flight
+    lock.set('Matching', true);
     try {
       const total = await window.api.matching.start({ projectId, scope });
-      if (total === 0) status.textContent = 'Every track already has your decision. Use a track’s details to undo one.';
-      else show({ projectId, state: 'running', done: 0, total, currentTrackId: null, track: null, message: null });
+      if (total > 0) return show({ projectId, state: 'running', done: 0, total, currentTrackId: null, track: null, message: null });
+      idle();
+      status.textContent = 'Every track already has your decision. Use a track’s details to undo one.';
     } catch (e) {
+      idle();
       status.textContent = errorMessage(e);
-    } finally {
-      start.disabled = tracks().length === 0;
     }
   });
   cancel.addEventListener('click', () => {

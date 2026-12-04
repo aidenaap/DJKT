@@ -1,4 +1,4 @@
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import type { AnalysisResult } from '../../shared/types/api';
 import { ToolError } from '../downloads/yt-dlp';
@@ -19,7 +19,7 @@ export interface AnalyzerInfo {
 
 /** A track this slow means the helper is stuck; it is restarted. */
 const TRACK_TIMEOUT_MS = 300_000;
-/** Includes warming every worker; the first start compiles librosa's numba code. */
+// Covers compiling librosa (twice if the cache was damaged) and waiting for workers before falling back to one process.
 const START_TIMEOUT_MS = 180_000;
 
 /** One stdout line: the start-up notice, or a reply to request `id`. */
@@ -32,6 +32,19 @@ interface Message {
   ok?: boolean;
   result?: AnalysisResult;
   error?: string;
+}
+
+/**
+ * Ends the helper and its worker processes. Windows does not end children with their parent, so taskkill /T ends the
+ * whole tree. Synchronous, so it completes while the app is quitting.
+ */
+function killTree(proc: ChildProcess): void {
+  if (proc.exitCode !== null || proc.signalCode !== null || proc.pid === undefined) return;
+  if (process.platform === 'win32') {
+    const r = spawnSync('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+    if (r.status === 0) return;
+  }
+  proc.kill();
 }
 
 /**
@@ -57,7 +70,6 @@ export function createAnalyzer(command: () => AnalyzerCommand) {
     // UTF-8 pipes: Windows Python otherwise reads stdin in the ANSI code page and mangles non-ASCII file paths.
     const proc = spawn(bin, args, { windowsHide: true, env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' } });
     child = proc;
-    console.info(`[analyzer] starting: ${bin} ${args.join(' ')} (pid ${proc.pid ?? 'none'})`);
     let stderr = '';
     proc.stderr.setEncoding('utf8').on('data', (d: string) => {
       stderr = (stderr + d).slice(-2000);
@@ -65,8 +77,8 @@ export function createAnalyzer(command: () => AnalyzerCommand) {
     });
     return new Promise<AnalyzerInfo>((resolve, reject) => {
       const timer = setTimeout(() => {
-        proc.kill();
-        reject(new ToolError(`The audio analyzer did not start within ${START_TIMEOUT_MS / 1000} s. ${setupHint}`));
+        killTree(proc);
+        reject(new ToolError('The audio analyzer took too long to start.'));
       }, START_TIMEOUT_MS);
       createInterface({ input: proc.stdout }).on('line', (line) => {
         let message: Message;
@@ -81,14 +93,12 @@ export function createAnalyzer(command: () => AnalyzerCommand) {
         }
         if (message.ready) {
           clearTimeout(timer);
-          console.info(`[analyzer] ready: version ${message.version}, ${message.workers} workers`);
           return resolve({ version: message.version ?? 0, workers: Math.max(1, message.workers ?? 1) });
         }
         const waiting = message.id === undefined ? undefined : pending.get(message.id);
         if (!waiting || message.id === undefined) return;
         pending.delete(message.id);
         clearTimeout(waiting.timer);
-        console.info(`[analyzer] #${message.id} ${message.ok ? 'done' : `failed: ${message.error}`}`);
         if (message.ok && message.result) waiting.resolve(message.result);
         else waiting.reject(new ToolError(message.error ?? 'Analysis failed.'));
       });
@@ -124,29 +134,30 @@ export function createAnalyzer(command: () => AnalyzerCommand) {
     ready,
 
     /** ffmpeg: used only for formats libsndfile cannot read, such as M4A. */
-    async analyze(filePath: string, ffmpeg: string): Promise<AnalysisResult> {
+    /** bpmRange: [min, max) BPM; tempos outside it come back halved or doubled. */
+    async analyze(filePath: string, ffmpeg: string, bpmRange: [number, number]): Promise<AnalysisResult> {
       await ready();
       const proc = child!;
       const id = nextId++;
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
           pending.delete(id);
-          console.error(`[analyzer] #${id} timed out after ${TRACK_TIMEOUT_MS / 1000} s; restarting the helper`);
-          reject(new ToolError(`Analysis took longer than ${TRACK_TIMEOUT_MS / 60_000} minutes, so the analyzer was restarted.`));
-          proc.kill();
+          reject(new ToolError('Analysis took too long, so the analyzer was restarted.'));
+          killTree(proc);
         }, TRACK_TIMEOUT_MS);
         pending.set(id, { resolve, reject, timer });
-        console.info(`[analyzer] #${id} sent ${filePath}`);
-        proc.stdin.write(`${JSON.stringify({ id, path: filePath, ffmpeg })}\n`);
+        proc.stdin.write(`${JSON.stringify({ id, path: filePath, ffmpeg, bpmRange })}\n`);
       });
     },
 
-    /** Closing stdin lets the helper exit by itself; it is killed if it does not. */
+    /** Called on quit: closes stdin, then ends the helper and its workers at once (a timer would not outlive the app). */
     stop(): void {
       const proc = child;
       if (!proc) return;
+      child = null;
+      info = null;
       proc.stdin.end();
-      setTimeout(() => proc.kill(), 2000).unref();
+      killTree(proc);
     },
   };
 }

@@ -3,6 +3,7 @@ import { AUDIO_FORMAT_LABELS, RIGHTS_NOTICE } from '../../shared/constants/downl
 import type { AudioFormat } from '../../shared/validation/schemas';
 import { el, errorMessage } from './dom';
 import { icon } from './icons';
+import type { RunLock } from './run-lock';
 
 interface Options {
   projectId: number;
@@ -12,6 +13,8 @@ interface Options {
   onCurrent: (trackId: number | null) => void;
   /** Format chosen in Settings, shown on the card. */
   audioFormat: AudioFormat;
+  /** Shared by the project's steps: one run at a time. */
+  lock: RunLock;
 }
 
 const needsDownload = (t: Track) => t.download === null || t.download.status === 'failed';
@@ -37,20 +40,24 @@ export function downloadsOffCard(): HTMLElement {
       { class: 'panel-head' },
       el('span', { class: 'step', 'aria-hidden': 'true' }, '03'),
       el('h2', { id: 'download-heading' }, 'Audio downloads'),
-      el('span', { class: 'status-badge', 'data-status': 'pending' }, 'Off'),
     ),
     el('div', { class: 'panel-body' }, el('p', { class: 'panel-text' }, 'To download audio for matched tracks from YouTube, turn on YouTube downloads in Settings.')),
     el(
       'div',
       { class: 'panel-controls' },
-      el('div', { class: 'flex flex-col gap-2' }, el('p', { class: 'text-sm' }, 'YouTube downloads are off'), el('progress', { class: 'match-progress', max: '1', value: '0', 'aria-label': 'Tracks downloaded' })),
+      el(
+        'div',
+        { class: 'panel-meter' },
+        el('div', { class: 'panel-meter-row' }, el('p', { class: 'text-sm' }, 'YouTube downloads are off'), el('span', { class: 'status-badge', 'data-status': 'pending' }, 'Off')),
+        el('progress', { class: 'match-progress', max: '1', value: '0', 'aria-label': 'Tracks downloaded' }),
+      ),
       el('div', { class: 'panel-actions' }, el('a', { href: '#/settings', class: 'btn btn-secondary' }, 'Open Settings')),
     ),
   );
 }
 
 /** Processing step 03: start, cancel and progress for a YouTube download run. Only created when YouTube downloads are on. */
-export function createDownloadPanel({ projectId, tracks, onTrack, onCurrent, audioFormat }: Options) {
+export function createDownloadPanel({ projectId, tracks, onTrack, onCurrent, audioFormat, lock }: Options) {
   const start = el('button', { type: 'button', class: 'btn btn-primary' });
   const cancel = el('button', { type: 'button', class: 'btn btn-secondary', hidden: '' }, 'Cancel');
   const chip = el('span', { class: 'status-badge' });
@@ -60,7 +67,7 @@ export function createDownloadPanel({ projectId, tracks, onTrack, onCurrent, aud
   const element = el(
     'section',
     { 'aria-labelledby': 'download-heading', class: 'panel' },
-    el('div', { class: 'panel-head' }, el('span', { class: 'step', 'aria-hidden': 'true' }, '03'), el('h2', { id: 'download-heading' }, 'Audio downloads'), chip),
+    el('div', { class: 'panel-head' }, el('span', { class: 'step', 'aria-hidden': 'true' }, '03'), el('h2', { id: 'download-heading' }, 'Audio downloads')),
     el(
       'div',
       { class: 'panel-body' },
@@ -73,18 +80,19 @@ export function createDownloadPanel({ projectId, tracks, onTrack, onCurrent, aud
       ),
       el('p', { class: 'notice' }, RIGHTS_NOTICE),
     ),
-    el('div', { class: 'panel-controls' }, el('div', { class: 'flex flex-col gap-2' }, count, bar), status, el('div', { class: 'panel-actions' }, start, cancel)),
+    el('div', { class: 'panel-controls' }, el('div', { class: 'panel-meter' }, el('div', { class: 'panel-meter-row' }, count, chip), bar), status, el('div', { class: 'panel-actions' }, start, cancel)),
   );
 
   let running = false;
 
   function idle(): void {
     running = false;
+    lock.set('Downloads', false);
     const all = tracks();
     const pending = all.filter(needsDownload).length;
     const done = all.filter((t) => t.download?.status === 'done').length;
     start.textContent = `Download ${pending.toLocaleString()} track${pending === 1 ? '' : 's'}`;
-    start.disabled = pending === 0;
+    start.disabled = pending === 0 || lock.blocks('Downloads');
     start.hidden = false;
     cancel.hidden = true;
     [chip.dataset['status'], chip.textContent] = downloadState(all);
@@ -101,6 +109,7 @@ export function createDownloadPanel({ projectId, tracks, onTrack, onCurrent, aud
     if (p.track) onTrack(p.track);
     if (p.state === 'running') {
       running = true;
+      lock.set('Downloads', true);
       start.hidden = true;
       cancel.hidden = false;
       cancel.disabled = false;
@@ -127,6 +136,7 @@ export function createDownloadPanel({ projectId, tracks, onTrack, onCurrent, aud
 
   start.addEventListener('click', async () => {
     start.disabled = true; // no double start while the request is in flight
+    lock.set('Downloads', true);
     try {
       const total = await window.api.downloads.start({ projectId });
       if (total > 0) show({ projectId, state: 'running', done: 0, total, currentTrackId: null, track: null, message: null });
