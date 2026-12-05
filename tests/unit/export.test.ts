@@ -1,10 +1,12 @@
+import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { exportProject, targetPath } from '../../src/core/export/export-project';
 import { buildM3u } from '../../src/core/export/m3u';
-import { buildRekordboxXml, fileUri } from '../../src/core/export/rekordbox-xml';
+import { ensurePlainM4a, isFragmentedMp4 } from '../../src/core/audio/m4a-container';
+import { buildRekordboxXml, fileKind, fileUri } from '../../src/core/export/rekordbox-xml';
 import { normalizeCues, withDownbeat } from '../../src/core/cues/user-cues';
 import type { ExportTrack } from '../../src/core/export/types';
 import type { AnalysisResult, CuePoint } from '../../src/shared/types/api';
@@ -129,5 +131,38 @@ describe('exportProject', () => {
 
   it('refuses an export with no downloaded tracks', async () => {
     await expect(exportProject({ name: 'Set', folder: tmpdir(), fileStem: 'Set', tracks: [], target: 'rekordbox', zip: false })).rejects.toThrow('No downloaded tracks');
+  });
+});
+
+describe('M4A container fix for rekordbox', () => {
+  const ffmpeg = (args: string[]) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=d=3', '-c:a', 'aac', ...args]);
+  const hasFfmpeg = (() => {
+    try {
+      execFileSync('ffmpeg', ['-version']);
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+
+  it.skipIf(!hasFfmpeg)('spots fragmented (DASH) M4A and rewrites it as a plain MP4 with the same audio', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'm4a-'));
+    const frag = join(dir, 'frag.m4a');
+    const plain = join(dir, 'plain.m4a');
+    ffmpeg(['-movflags', '+dash+global_sidx+frag_keyframe', '-f', 'mp4', frag]);
+    ffmpeg([plain]);
+    expect(await isFragmentedMp4(frag)).toBe(true);
+    expect(await isFragmentedMp4(plain)).toBe(false);
+    expect(await ensurePlainM4a(frag, 'ffmpeg')).toBe(true);
+    expect(await isFragmentedMp4(frag)).toBe(false);
+    expect(await ensurePlainM4a(plain, 'ffmpeg')).toBe(false);
+    const probe = execFileSync('ffmpeg', ['-i', frag, '-f', 'null', '-'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    expect(probe).toBe('');
+  });
+
+  it('labels files with the Kind rekordbox uses', () => {
+    expect(fileKind('C:\\Music\\a.m4a')).toBe('M4A File');
+    expect(fileKind('/m/b.MP3')).toBe('MP3 File');
+    expect(fileKind('/m/c.ogg')).toBe('');
   });
 });

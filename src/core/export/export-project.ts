@@ -22,6 +22,8 @@ interface Request {
   zip: boolean;
   /** Where the zip will be unzipped on another computer. When set, the zip's rekordbox or Traktor file points there. */
   targetFolder?: string | null;
+  /** Rewrites a fragmented (DASH) .m4a as a plain MP4 so DJ apps can import it; true when the file changed. */
+  repairM4a?: (filePath: string) => Promise<boolean>;
 }
 
 /** A file in `folder` on the other computer, using that system's separator (a drive letter means Windows). */
@@ -42,8 +44,11 @@ const LIBRARY: Record<ExportTarget, { suffix: string; build: (name: string, trac
  * Serato tags inside each MP3. The optional zip is portable: the audio at its root, an .m3u8 with plain file names,
  * and, given the target folder, the library file with locations in that folder.
  */
-export async function exportProject({ name, folder, fileStem, tracks, target, zip, targetFolder = null }: Request): Promise<ExportResult> {
+export async function exportProject({ name, folder, fileStem, tracks, target, zip, targetFolder = null, repairM4a }: Request): Promise<ExportResult> {
   if (tracks.length === 0) throw new Error('No downloaded tracks to export yet.');
+  // YouTube's M4A audio is fragmented MP4, which rekordbox reports as an invalid file format. Fixed before export.
+  let repaired = 0;
+  if (repairM4a) for (const t of tracks) if (await repairM4a(t.filePath)) repaired++;
   await mkdir(folder, { recursive: true });
   const library = LIBRARY[target];
   const libraryPath = library ? join(folder, `${fileStem}${library.suffix}`) : null;
@@ -70,5 +75,5 @@ export async function exportProject({ name, folder, fileStem, tracks, target, zi
     await pipeline(archive.outputStream, createWriteStream(zipPath));
   }
 
-  return { target, libraryPath, m3uPath, zipPath, tracks: tracks.length, analyzed: tracks.filter((t) => t.analysis).length, tagged };
+  return { target, libraryPath, m3uPath, zipPath, tracks: tracks.length, analyzed: tracks.filter((t) => t.analysis).length, tagged, repaired };
 }

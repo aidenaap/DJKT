@@ -179,7 +179,8 @@ export function createExportPanel({ projectId, tracks, lock }: Options) {
       const missing = r.tracks - r.analyzed;
       const zipped = r.zipPath ? (folder ? ` and made a portable zip for ${folder}` : ' and made a zip') : '';
       const serato = r.target === 'serato' ? ` Cues written into ${plural(r.tagged)}${r.tagged < r.tracks ? `; ${plural(r.tracks - r.tagged)} are not MP3s or not analyzed, so they have no Serato cues` : ''}.` : '';
-      status.textContent = `Exported ${plural(r.tracks)} for ${TARGETS.find((t) => t.value === r.target)!.label}${zipped}.${serato}${missing ? ` ${plural(missing)} without BPM and key; run step 04 to add them.` : ''}`;
+      const repaired = r.repaired ? ` Rewrote ${plural(r.repaired)} from YouTube's streaming M4A format to a standard one so DJ apps can import ${r.repaired === 1 ? 'it' : 'them'}.` : '';
+      status.textContent = `Exported ${plural(r.tracks)} for ${TARGETS.find((t) => t.value === r.target)!.label}${zipped}.${serato}${repaired}${missing ? ` ${plural(missing)} without BPM and key; run step 04 to add them.` : ''}`;
       [chip.dataset['status'], chip.textContent] = ['done', 'Exported'];
       reveal.hidden = false;
     } catch (e) {

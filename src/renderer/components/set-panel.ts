@@ -279,7 +279,7 @@ export function createSetPanel({ projectId, lock }: Options) {
     try {
       const r = await window.api.sets.export({ projectId, target });
       const app = TARGETS.find((t) => t.value === r.target)!.label;
-      exportStatus.textContent = `Exported ${r.tracks} tracks in set order for ${app}${r.target === 'serato' ? ', with cues written into the MP3s' : ''}, plus an .m3u8.`;
+      exportStatus.textContent = `Exported ${r.tracks} tracks in set order for ${app}${r.target === 'serato' ? ', with cues written into the MP3s' : ''}, plus an .m3u8.${r.repaired ? ` Rewrote ${r.repaired} M4A files to a standard format so DJ apps can import them.` : ''}`;
       reveal.hidden = false;
     } catch (e) {
       exportStatus.textContent = `Export failed. ${errorMessage(e)}`;

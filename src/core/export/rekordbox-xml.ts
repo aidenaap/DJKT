@@ -23,6 +23,10 @@ export function fileUri(filePath: string): string {
 
 const attrs = xmlAttrs;
 
+const KINDS: Record<string, string> = { mp3: 'MP3 File', m4a: 'M4A File', aac: 'M4A File', wav: 'WAV File', aif: 'AIFF File', aiff: 'AIFF File', flac: 'FLAC File' };
+/** The Kind rekordbox writes in its own XML, from the file extension. */
+export const fileKind = (filePath: string) => KINDS[/\.([^.\\/]+)$/.exec(filePath)?.[1]?.toLowerCase() ?? ''] ?? '';
+
 /**
  * The beat grid and cue points of one track. Cues are POSITION_MARK elements: Type 0 (cue), Num 0-7 for hot cues
  * A-H with a section color, -1 for memory cues. The caller passes the user's cues when they edited them.
@@ -61,6 +65,7 @@ export function buildRekordboxXml(playlistName: string, tracks: ExportTrack[]): 
       TotalTime: t.durationMs === null ? 0 : Math.round(t.durationMs / 1000),
       AverageBpm: t.analysis ? Math.round(t.analysis.bpm).toFixed(2) : '0.00',
       Tonality: t.analysis?.key ?? '',
+      Kind: fileKind(t.filePath),
       Location: fileUri(t.filePath),
     });
     const children = trackChildren(t);

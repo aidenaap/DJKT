@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { ToolCheck } from '../../shared/types/api';
+import { ensurePlainM4a } from '../audio/m4a-container';
 import type { AudioFormat } from '../../shared/validation/schemas';
 
 /** yt-dlp and ffmpeg from a chosen folder, or from the system PATH when no folder is set. */
@@ -122,6 +123,8 @@ export async function downloadAudio(
     signal,
   );
   if (!existsSync(target)) throw new ToolError(`yt-dlp finished but no ${ext.toUpperCase()} was saved. Check that ffmpeg is set up in Settings.`);
+  // yt-dlp keeps YouTube's fragmented (DASH) M4A as is; rekordbox cannot import that, so it becomes a plain MP4.
+  await ensurePlainM4a(target, paths.ffmpeg);
   return target;
 }
 

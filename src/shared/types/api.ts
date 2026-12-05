@@ -216,6 +216,8 @@ export interface ExportResult {
   analyzed: number;
   /** Serato: MP3s whose cues and grid were written into their tags. */
   tagged: number;
+  /** Fragmented (DASH) .m4a files rewritten as plain MP4 so DJ apps can import them. */
+  repaired: number;
 }
 
 /** Installed versions, or null when the tool could not be run. */

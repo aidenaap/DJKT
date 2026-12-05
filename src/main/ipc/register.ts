@@ -31,6 +31,7 @@ import { buildSequence } from '../../core/set-creator/sequence';
 import { buildSetView, toSetTrack } from '../../core/set-creator/set-view';
 import type { createDownloadRunner } from '../../core/downloads/download-runner';
 import { checkTools, safeFileName, toolPaths } from '../../core/downloads/yt-dlp';
+import { ensurePlainM4a } from '../../core/audio/m4a-container';
 import { readTrackAudio } from '../../core/audio/read-track-audio';
 import { withDownbeat } from '../../core/cues/user-cues';
 import { exportProject } from '../../core/export/export-project';
@@ -135,13 +136,15 @@ export function registerIpcHandlers({ projects, settings, tracks, matches, runne
     cues: t.userCues ?? t.analysis?.result?.cues?.points ?? [],
   });
 
+  const repairM4a = (filePath: string) => ensurePlainM4a(filePath, toolPaths(settings.get().toolsFolder).ffmpeg);
+
   // Last export per project, so Show in folder reveals what was just written.
   const lastExport = new Map<number, string>();
   handle(IPC.exportStart, exportStartSchema, async ({ projectId, target, zip, targetFolder }) => {
     const project = projects.get(projectId);
     if (!project) throw new Error('This project no longer exists.');
     const ready = tracks.listByProject(projectId).filter(onDisk).map(toExportTrack);
-    const result = await exportProject({ name: project.name, folder: projectFolder(projectId), fileStem: safeFileName(project.name) || 'Playlist', tracks: ready, target, zip, targetFolder });
+    const result = await exportProject({ name: project.name, folder: projectFolder(projectId), fileStem: safeFileName(project.name) || 'Playlist', tracks: ready, target, zip, targetFolder, repairM4a });
     lastExport.set(projectId, result.zipPath ?? result.libraryPath ?? result.m3uPath);
     return result;
   });
@@ -199,7 +202,7 @@ export function registerIpcHandlers({ projects, settings, tracks, matches, runne
     const ordered = (djSets.get(projectId)?.entries ?? []).map((e) => byId.get(e.trackId)).filter((t): t is Track => !!t && onDisk(t));
     if (ordered.length === 0) throw new Error('Generate a set first.');
     const name = `${project.name} - DJ Set`;
-    const result = await exportProject({ name, folder: projectFolder(projectId), fileStem: safeFileName(name) || 'DJ Set', tracks: ordered.map(toExportTrack), target, zip: false });
+    const result = await exportProject({ name, folder: projectFolder(projectId), fileStem: safeFileName(name) || 'DJ Set', tracks: ordered.map(toExportTrack), target, zip: false, repairM4a });
     lastSetExport.set(projectId, result.libraryPath ?? result.m3uPath);
     return result;
   });
