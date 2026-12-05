@@ -117,6 +117,19 @@ app) in the project's folder:
 enter the folder you will unzip it to on the other computer and the zip also holds the XML or NML with locations in
 that folder; Serato's cues are already inside the MP3s.
 
+## DJ Set Creator (optional step 06)
+
+Builds a set from the downloaded, analyzed tracks (at least 4) with BPM, key, energy and danceability. Settings: set
+length (a target, not a rule), energy shape (gradual build, peaks and valleys, high energy), harmonic mixing (strict,
+flexible, relaxed), BPM flexibility (conservative, adventurous) and an optional first track.
+
+`src/core/set-creator/` scores every pair of tracks on tempo (half and double time count), Camelot key relations,
+energy step and groove, then a beam search builds the set as a whole against the chosen energy curve, with penalties
+for repeats and flat runs. Tracks that only fit with rough transitions are left out, so a set can end short of its
+target. Each transition lists why it works. Moved tracks lock in place; Regenerate rebuilds around locked tracks and
+leaves removed ones out. The same tracks and settings always give the same set. **Export set** writes
+`<project> - DJ Set` for the chosen app plus an `.m3u8`, in set order.
+
 ## Troubleshooting
 
 `Error: Electron uninstall` means Electron's binary download was skipped during `npm install`.

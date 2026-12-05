@@ -64,6 +64,13 @@ const api: Api = {
     start: (request) => ipcRenderer.invoke(IPC.exportStart, request),
     reveal: (projectId) => ipcRenderer.invoke(IPC.exportReveal, projectId),
   },
+  sets: {
+    get: (projectId) => ipcRenderer.invoke(IPC.setsGet, projectId),
+    generate: (edit) => ipcRenderer.invoke(IPC.setsGenerate, edit),
+    save: (edit) => ipcRenderer.invoke(IPC.setsSave, edit),
+    export: (request) => ipcRenderer.invoke(IPC.setsExport, request),
+    reveal: (projectId) => ipcRenderer.invoke(IPC.setsReveal, projectId),
+  },
   settings: {
     get: () => ipcRenderer.invoke(IPC.settingsGet),
     update: (patch) => ipcRenderer.invoke(IPC.settingsUpdate, patch),

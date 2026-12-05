@@ -99,4 +99,13 @@ export const migrations: string[] = [
   `
   ALTER TABLE track_cues ADD COLUMN downbeat_sec REAL;
   `,
+  `
+  CREATE TABLE dj_sets (
+    project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+    settings_json TEXT NOT NULL,
+    entries_json TEXT NOT NULL,
+    removed_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  `,
 ];

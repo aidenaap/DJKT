@@ -8,6 +8,7 @@ import { openMatchDetails } from '../components/match-details';
 import { createMatchPanel } from '../components/match-panel';
 import { createPlaylistToolbar } from '../components/playlist-toolbar';
 import { createRunLock, lockMessage } from '../components/run-lock';
+import { createSetPanel } from '../components/set-panel';
 import { createStepTabs } from '../components/step-tabs';
 import { createTrackTable, formatDuration } from '../components/track-table';
 
@@ -48,6 +49,7 @@ export async function renderProject(root: HTMLElement, id: number): Promise<void
     analysisPanel.refresh();
     importPanel.refresh();
     exportPanel.refresh();
+    setPanel.refresh();
   });
   const { youtubeDownloads, audioFormat } = await window.api.settings.get();
   const refreshAll = () => {
@@ -58,8 +60,15 @@ export async function renderProject(root: HTMLElement, id: number): Promise<void
     analysisPanel.refresh();
     importPanel.refresh();
     exportPanel.refresh();
+    reloadSet();
     updateMeta();
     showPlaylist();
+  };
+  // The set re-scores against new analysis; batched, since a run changes tracks many times a second.
+  let setTimer: ReturnType<typeof setTimeout> | undefined;
+  const reloadSet = () => {
+    clearTimeout(setTimer);
+    setTimer = setTimeout(() => void setPanel.reload(), 600);
   };
   const replaceTrack = (next: Track) => {
     tracks = tracks.map((t) => (t.id === next.id ? next : t));
@@ -82,6 +91,7 @@ export async function renderProject(root: HTMLElement, id: number): Promise<void
     : null;
   const analysisPanel = createAnalysisPanel({ projectId: id, tracks: () => tracks, onTrack: replaceTrack, lock });
   const exportPanel = createExportPanel({ projectId: id, tracks: () => tracks, lock });
+  const setPanel = createSetPanel({ projectId: id, lock });
   const importPanel = createImportPanel({
     projectId: id,
     currentCount: () => tracks.length,
@@ -100,6 +110,7 @@ export async function renderProject(root: HTMLElement, id: number): Promise<void
       { label: 'Audio Downloads', panel: downloadPanel?.element ?? downloadsOffCard() },
       { label: 'BPM, Key, & Hot Cues', panel: analysisPanel.element },
       { label: 'Export', panel: exportPanel.element },
+      { label: 'DJ Set', panel: setPanel.element },
     ],
     tracks.length === 0 ? 0 : 1,
   );

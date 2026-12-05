@@ -82,6 +82,33 @@ export const exportStartSchema = z.object({
 });
 export type ExportStart = z.infer<typeof exportStartSchema>;
 
+/** Step 06 DJ set: four settings plus an optional first track. Duration in minutes, or 'all' to use every track that fits. */
+export const SET_DURATIONS = ['30', '45', '60', '90', '120', 'all'] as const;
+export const setSettingsSchema = z.object({
+  duration: z.enum(SET_DURATIONS).default('60'),
+  energy: z.enum(['build', 'waves', 'high']).default('waves'),
+  harmonic: z.enum(['strict', 'flexible', 'relaxed']).default('flexible'),
+  bpm: z.enum(['conservative', 'adventurous']).default('conservative'),
+  /** The user's first track; null lets the set creator pick one. */
+  openerTrackId: z.number().int().positive().nullable().default(null),
+});
+export type SetSettings = z.infer<typeof setSettingsSchema>;
+
+/** The set as the user left it: tracks in order (locked ones keep their place on Regenerate) and tracks they removed. */
+export const setEditSchema = z.object({
+  projectId: projectIdSchema,
+  settings: setSettingsSchema,
+  entries: z.array(z.object({ trackId: z.number().int().positive(), locked: z.boolean() })).max(5000),
+  removed: z.array(z.number().int().positive()).max(5000),
+});
+export type SetEdit = z.infer<typeof setEditSchema>;
+
+export const setExportSchema = z.object({
+  projectId: projectIdSchema,
+  target: z.enum(EXPORT_TARGETS, { message: 'Choose rekordbox, Serato or Traktor first.' }),
+});
+export type SetExport = z.infer<typeof setExportSchema>;
+
 export const matchStartSchema = z.object({
   projectId: projectIdSchema,
   /** unmatched: tracks never searched or whose search failed. all: every track without a manual choice. */

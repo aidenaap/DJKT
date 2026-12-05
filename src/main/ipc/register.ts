@@ -14,13 +14,21 @@ import {
   projectIdSchema,
   projectNameSchema,
   selectCandidateSchema,
+  setEditSchema,
+  setExportSchema,
+  setSettingsSchema,
   settingsPatchSchema,
   trackIdSchema,
 } from '../../shared/validation/schemas';
+import { MIN_SET_TRACKS } from '../../shared/constants/limits';
+import type { Track } from '../../shared/types/api';
 import { parsePlaylistFile, previewPlaylistFile } from '../../core/playlist/import-file';
 import { ImportError } from '../../core/playlist/types';
 import type { createAnalysisRunner } from '../../core/analysis/analysis-runner';
 import type { createCuesRepository } from '../../core/storage/repositories/cues';
+import type { createDjSetsRepository } from '../../core/storage/repositories/dj-sets';
+import { buildSequence } from '../../core/set-creator/sequence';
+import { buildSetView, toSetTrack } from '../../core/set-creator/set-view';
 import type { createDownloadRunner } from '../../core/downloads/download-runner';
 import { checkTools, safeFileName, toolPaths } from '../../core/downloads/yt-dlp';
 import { readTrackAudio } from '../../core/audio/read-track-audio';
@@ -47,6 +55,7 @@ interface Deps {
   /** The project's folder in the base library folder. Throws with a readable message when none is set. */
   projectFolder: (projectId: number) => string;
   cues: ReturnType<typeof createCuesRepository>;
+  djSets: ReturnType<typeof createDjSetsRepository>;
 }
 
 /** Registers a handler that rejects untrusted senders and invalid input before running. */
@@ -68,7 +77,7 @@ function handle<S extends z.ZodType, R>(
   });
 }
 
-export function registerIpcHandlers({ projects, settings, tracks, matches, runner, downloads, downloadRunner, analysisRunner, projectFolder, cues }: Deps): void {
+export function registerIpcHandlers({ projects, settings, tracks, matches, runner, downloads, downloadRunner, analysisRunner, projectFolder, cues, djSets }: Deps): void {
   const none = z.undefined(); // channels that take no input
 
   handle(IPC.projectsList, none, () => projects.list());
@@ -113,25 +122,25 @@ export function registerIpcHandlers({ projects, settings, tracks, matches, runne
   handle(IPC.cuesReset, trackIdSchema, (trackId) => cues.clear(trackId));
   handle(IPC.cuesAudio, trackIdSchema, (trackId) => readTrackAudio(trackId, downloads.filePath(trackId)));
 
+  // Only files the app downloaded and that are still on disk; the renderer never passes a path.
+  const onDisk = (t: Track) => t.download?.status === 'done' && !!t.download.filePath && existsSync(t.download.filePath);
+  const toExportTrack = (t: Track): ExportTrack => ({
+    title: t.title,
+    artist: t.artist,
+    album: t.album,
+    durationMs: t.durationMs,
+    filePath: t.download!.filePath!,
+    analysis: withDownbeat(t.analysis?.result ?? null, t.userDownbeatSec),
+    // The user's cues win over detected ones.
+    cues: t.userCues ?? t.analysis?.result?.cues?.points ?? [],
+  });
+
   // Last export per project, so Show in folder reveals what was just written.
   const lastExport = new Map<number, string>();
   handle(IPC.exportStart, exportStartSchema, async ({ projectId, target, zip, targetFolder }) => {
     const project = projects.get(projectId);
     if (!project) throw new Error('This project no longer exists.');
-    // Only files the app downloaded and that are still on disk; the renderer never passes a path.
-    const ready: ExportTrack[] = tracks
-      .listByProject(projectId)
-      .filter((t) => t.download?.status === 'done' && t.download.filePath && existsSync(t.download.filePath))
-      .map((t) => ({
-        title: t.title,
-        artist: t.artist,
-        album: t.album,
-        durationMs: t.durationMs,
-        filePath: t.download!.filePath!,
-        analysis: withDownbeat(t.analysis?.result ?? null, t.userDownbeatSec),
-        // The user's cues win over detected ones.
-        cues: t.userCues ?? t.analysis?.result?.cues?.points ?? [],
-      }));
+    const ready = tracks.listByProject(projectId).filter(onDisk).map(toExportTrack);
     const result = await exportProject({ name: project.name, folder: projectFolder(projectId), fileStem: safeFileName(project.name) || 'Playlist', tracks: ready, target, zip, targetFolder });
     lastExport.set(projectId, result.zipPath ?? result.libraryPath ?? result.m3uPath);
     return result;
@@ -141,6 +150,65 @@ export function registerIpcHandlers({ projects, settings, tracks, matches, runne
     if (!file || !existsSync(file)) throw new Error('Export the project first.');
     shell.showItemInFolder(file);
   });
+  // Step 06: the DJ set. Built in the main process from the stored analysis; the renderer sends only ids and settings.
+  const setDefaults = setSettingsSchema.parse({});
+  const setView = (projectId: number) => buildSetView(djSets.get(projectId), setDefaults, tracks.listByProject(projectId));
+  const existingProject = (projectId: number) => {
+    if (!projects.get(projectId)) throw new Error('This project no longer exists.');
+  };
+  handle(IPC.setsGet, projectIdSchema, (projectId) => {
+    existingProject(projectId);
+    return setView(projectId);
+  });
+  handle(IPC.setsSave, setEditSchema, ({ projectId, settings: setSettings, entries, removed }) => {
+    existingProject(projectId);
+    djSets.save(projectId, { settings: setSettings, entries, removed });
+    return setView(projectId);
+  });
+  handle(IPC.setsGenerate, setEditSchema, ({ projectId, settings: setSettings, entries, removed }) => {
+    existingProject(projectId);
+    const gone = new Set(removed);
+    const pool = tracks
+      .listByProject(projectId)
+      .map(toSetTrack)
+      .filter((t): t is NonNullable<typeof t> => t !== null && !gone.has(t.id));
+    if (pool.length < MIN_SET_TRACKS) throw new Error(`A set needs at least ${MIN_SET_TRACKS} downloaded, analyzed tracks; ${pool.length} are available.`);
+    // Locked tracks keep their place; the chosen first track takes position 1 and a lock already there moves down one.
+    const locks = new Map<number, number>();
+    entries.forEach((e, i) => e.locked && locks.set(i, e.trackId));
+    const opener = setSettings.openerTrackId;
+    if (opener !== null && pool.some((t) => t.id === opener)) {
+      for (const [pos, id] of locks) if (id === opener) locks.delete(pos);
+      let carry: number | undefined = opener;
+      for (let pos = 0; carry !== undefined; pos++) {
+        const here = locks.get(pos);
+        locks.set(pos, carry);
+        carry = here;
+      }
+    }
+    const lockedIds = new Set(locks.values());
+    const sequence = buildSequence({ pool, settings: setSettings, locks });
+    djSets.save(projectId, { settings: setSettings, entries: sequence.map((t) => ({ trackId: t.id, locked: lockedIds.has(t.id) })), removed });
+    return setView(projectId);
+  });
+  const lastSetExport = new Map<number, string>();
+  handle(IPC.setsExport, setExportSchema, async ({ projectId, target }) => {
+    const project = projects.get(projectId);
+    if (!project) throw new Error('This project no longer exists.');
+    const byId = new Map(tracks.listByProject(projectId).map((t) => [t.id, t]));
+    const ordered = (djSets.get(projectId)?.entries ?? []).map((e) => byId.get(e.trackId)).filter((t): t is Track => !!t && onDisk(t));
+    if (ordered.length === 0) throw new Error('Generate a set first.');
+    const name = `${project.name} - DJ Set`;
+    const result = await exportProject({ name, folder: projectFolder(projectId), fileStem: safeFileName(name) || 'DJ Set', tracks: ordered.map(toExportTrack), target, zip: false });
+    lastSetExport.set(projectId, result.libraryPath ?? result.m3uPath);
+    return result;
+  });
+  handle(IPC.setsReveal, projectIdSchema, (projectId) => {
+    const file = lastSetExport.get(projectId);
+    if (!file || !existsSync(file)) throw new Error('Export the set first.');
+    shell.showItemInFolder(file);
+  });
+
   handle(IPC.toolsCheck, none, () => checkTools(toolPaths(settings.get().toolsFolder)));
 
   handle(IPC.settingsGet, none, () => settings.get());

@@ -1,5 +1,5 @@
 /** A run that changes the project's tracks. */
-export type RunName = 'Import' | 'Matching' | 'Downloads' | 'Analysis' | 'Export';
+export type RunName = 'Import' | 'Matching' | 'Downloads' | 'Analysis' | 'Export' | 'DJ set export';
 
 /**
  * One run per project at a time. While one runs, the other steps' actions and the track panel's actions are disabled,

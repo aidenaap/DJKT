@@ -1,4 +1,21 @@
-import type { AnalysisEdit, ColumnMapping, CuesSave, DownloadStart, ExportStart, ExportTarget, FolderPurpose, ImportCommit, ImportFile, MatchStart, SelectCandidate, Settings, SettingsPatch } from '../validation/schemas';
+import type {
+  AnalysisEdit,
+  ColumnMapping,
+  CuesSave,
+  DownloadStart,
+  ExportStart,
+  ExportTarget,
+  FolderPurpose,
+  ImportCommit,
+  ImportFile,
+  MatchStart,
+  SelectCandidate,
+  SetEdit,
+  SetExport,
+  SetSettings,
+  Settings,
+  SettingsPatch,
+} from '../validation/schemas';
 
 export interface Project {
   id: number;
@@ -142,6 +159,52 @@ export type DownloadProgress = MatchProgress;
 export type AnalysisProgress = MatchProgress;
 
 /** Files written by an export. zipPath is null when no zip was asked for. */
+/** A track the set creator can use: downloaded and analyzed, with BPM, key, energy and danceability. */
+export interface SetTrack {
+  id: number;
+  title: string;
+  artist: string;
+  bpm: number;
+  key: string;
+  /** 1-10. */
+  energy: number;
+  /** 1-10. */
+  danceability: number;
+  durationSec: number;
+}
+
+/** Why one track follows another: an overall rating and plain-language notes on tempo, key, energy and groove. */
+export interface SetTransition {
+  /** 0-1. */
+  score: number;
+  quality: 'smooth' | 'good' | 'bold' | 'rough';
+  notes: string[];
+}
+
+export type SetRole = 'Opener' | 'Build' | 'Peak' | 'Cooldown' | 'Groove' | 'Closer';
+
+export interface SetItem {
+  track: SetTrack;
+  locked: boolean;
+  role: SetRole;
+  /** From the previous track; null for the first. */
+  transition: SetTransition | null;
+}
+
+export interface SetView {
+  settings: SetSettings;
+  items: SetItem[];
+  /** Tracks the user took out; Regenerate leaves them out until restored. */
+  removed: SetTrack[];
+  /** Downloaded and analyzed tracks with every value the set creator needs. */
+  usable: SetTrack[];
+  /** Tracks without audio or a complete analysis; they are not used. */
+  incomplete: number;
+  durationSec: number;
+  /** One sentence on the result: length, what was left out and why. Null before the first set. */
+  summary: string | null;
+}
+
 export interface ExportResult {
   target: ExportTarget;
   /** rekordbox.xml or Traktor .nml; null for Serato, whose cues are written into the MP3s. */
@@ -234,6 +297,18 @@ export interface Api {
     /** Writes rekordbox.xml and an .m3u8 for the project's downloaded tracks, plus a zip when asked. */
     start(request: ExportStart): Promise<ExportResult>;
     /** Shows the project's latest export in File Explorer. */
+    reveal(projectId: number): Promise<void>;
+  };
+  sets: {
+    /** The saved set, re-scored against the current analysis. */
+    get(projectId: number): Promise<SetView>;
+    /** Builds the best set around the user's locked and removed tracks, saves it and returns it. */
+    generate(edit: SetEdit): Promise<SetView>;
+    /** Saves a moved, locked or removed track without rebuilding, and re-scores the transitions. */
+    save(edit: SetEdit): Promise<SetView>;
+    /** Writes the set, in order, as its own playlist for the chosen DJ app plus an .m3u8. */
+    export(request: SetExport): Promise<ExportResult>;
+    /** Shows the latest set export in File Explorer. */
     reveal(projectId: number): Promise<void>;
   };
   settings: {
